@@ -60,17 +60,79 @@
         "current": {}
       },
       {
-        "name": "job",
-        "label": "Job",
+        "name": "env",
+        "label": "Environment",
         "type": "query",
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(midpoint_up, job)",
+        "definition": "label_values(midpoint_up, env)",
         "query": {
-          "query": "label_values(midpoint_up, job)",
-          "refId": "variable-job",
+          "query": "label_values(midpoint_up, env)",
+          "refId": "variable-env",
+          "qryType": 1
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "hide": 0,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "allValue": ".*"
+      },
+      {
+        "name": "country",
+        "label": "Country",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(midpoint_up, country)",
+        "query": {
+          "query": "label_values(midpoint_up, country)",
+          "refId": "variable-country",
+          "qryType": 1
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "hide": 0,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "allValue": ".*"
+      },
+      {
+        "name": "instance",
+        "label": "midPoint",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
+        "query": {
+          "query": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
+          "refId": "variable-instance",
           "qryType": 1
         },
         "refresh": 2,
@@ -82,33 +144,22 @@
         "current": {}
       },
       {
-        "name": "instance",
-        "label": "midPoint",
-        "type": "query",
+        "name": "filters",
+        "label": "Filters",
+        "type": "adhoc",
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(midpoint_up{job=\"$job\"}, instance)",
-        "query": {
-          "query": "label_values(midpoint_up{job=\"$job\"}, instance)",
-          "refId": "variable-instance",
-          "qryType": 1
-        },
-        "refresh": 2,
-        "sort": 1,
-        "multi": false,
-        "includeAll": false,
-        "hide": 0,
-        "options": [],
-        "current": {}
+        "filters": [],
+        "hide": 0
       }
     ]
   },
   "panels": [
     {
       "type": "stat",
-      "title": "Running",
+      "title": "Tasks by state",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -116,17 +167,66 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_tasks{job=\"$job\",instance=\"$instance\",execution_state=\"running\"}",
+          "expr": "midpoint_tasks{instance=\"$instance\",execution_state=\"running\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "range": true,
-          "instant": false
+          "range": false,
+          "instant": true,
+          "legendFormat": "running"
+        },
+        {
+          "refId": "B",
+          "expr": "midpoint_tasks{instance=\"$instance\",execution_state=\"runnable\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "runnable"
+        },
+        {
+          "refId": "C",
+          "expr": "midpoint_tasks{instance=\"$instance\",execution_state=\"waiting\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "waiting"
+        },
+        {
+          "refId": "D",
+          "expr": "midpoint_tasks{instance=\"$instance\",execution_state=\"suspended\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "suspended"
+        },
+        {
+          "refId": "E",
+          "expr": "midpoint_tasks{instance=\"$instance\",execution_state=\"closed\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "closed"
         }
       ],
-      "description": "Tasks in execution state running, subtasks included.",
+      "description": "Tasks by execution state, subtasks included.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -155,271 +255,19 @@
           "values": false
         },
         "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "auto",
+        "graphMode": "none",
+        "textMode": "value_and_name",
         "justifyMode": "auto",
         "orientation": "auto",
         "wideLayout": true
       },
       "gridPos": {
         "h": 4,
-        "w": 3,
+        "w": 10,
         "x": 0,
         "y": 0
       },
       "id": 1
-    },
-    {
-      "type": "stat",
-      "title": "Runnable",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "midpoint_tasks{job=\"$job\",instance=\"$instance\",execution_state=\"runnable\"}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "range": true,
-          "instant": false
-        }
-      ],
-      "description": "Tasks in execution state runnable, subtasks included.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "–",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 3,
-        "y": 0
-      },
-      "id": 2
-    },
-    {
-      "type": "stat",
-      "title": "Waiting",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "midpoint_tasks{job=\"$job\",instance=\"$instance\",execution_state=\"waiting\"}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "range": true,
-          "instant": false
-        }
-      ],
-      "description": "Tasks in execution state waiting, subtasks included.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "–",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 6,
-        "y": 0
-      },
-      "id": 3
-    },
-    {
-      "type": "stat",
-      "title": "Suspended",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "midpoint_tasks{job=\"$job\",instance=\"$instance\",execution_state=\"suspended\"}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "range": true,
-          "instant": false
-        }
-      ],
-      "description": "Tasks in execution state suspended, subtasks included.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "–",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 9,
-        "y": 0
-      },
-      "id": 4
-    },
-    {
-      "type": "stat",
-      "title": "Closed",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "midpoint_tasks{job=\"$job\",instance=\"$instance\",execution_state=\"closed\"}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "range": true,
-          "instant": false
-        }
-      ],
-      "description": "Tasks in execution state closed, subtasks included.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "–",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 12,
-        "y": 0
-      },
-      "id": 5
     },
     {
       "type": "stat",
@@ -431,7 +279,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"fatal_error|partial_error\"} == 1) or vector(0)",
+          "expr": "count(midpoint_task_last_run_result{instance=\"$instance\",result=~\"fatal_error|partial_error\"} == 1) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -482,11 +330,11 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 3,
-        "x": 15,
+        "w": 5,
+        "x": 10,
         "y": 0
       },
-      "id": 6
+      "id": 2
     },
     {
       "type": "stat",
@@ -498,7 +346,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(midpoint_task_items{job=\"$job\",instance=\"$instance\",outcome=\"failure\"}) or vector(0)",
+          "expr": "sum(midpoint_task_items{instance=\"$instance\",outcome=\"failure\"}) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -549,11 +397,11 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 3,
-        "x": 18,
+        "w": 5,
+        "x": 15,
         "y": 0
       },
-      "id": 7
+      "id": 3
     },
     {
       "type": "stat",
@@ -565,7 +413,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(midpoint_node_scheduler_running{job=\"$job\",instance=\"$instance\"})",
+          "expr": "min(midpoint_node_scheduler_running{instance=\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -629,11 +477,11 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 3,
-        "x": 21,
+        "w": 4,
+        "x": 20,
         "y": 0
       },
-      "id": 8
+      "id": 4
     },
     {
       "type": "row",
@@ -646,7 +494,7 @@
         "x": 0,
         "y": 4
       },
-      "id": 9
+      "id": 5
     },
     {
       "type": "table",
@@ -658,7 +506,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"running\"}) * 1) or (max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"runnable\"}) * 2) or (max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"waiting\"}) * 3) or (max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"suspended\"}) * 4) or (max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"closed\"}) * 5)",
+          "expr": "(max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"running\"}) * 1) or (max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"runnable\"}) * 2) or (max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"waiting\"}) * 3) or (max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"suspended\"}) * 4) or (max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"closed\"}) * 5)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -670,7 +518,7 @@
         },
         {
           "refId": "B",
-          "expr": "(max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"success|not_applicable\"}) * 1) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"warning|handled_error\"}) * 2) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"in_progress\"}) * 3) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"partial_error\"}) * 4) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"fatal_error\"}) * 5) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"unknown\"}) * 6)",
+          "expr": "(max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"success|not_applicable\"}) * 1) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"warning|handled_error\"}) * 2) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"in_progress\"}) * 3) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"partial_error\"}) * 4) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"fatal_error\"}) * 5) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"unknown\"}) * 6)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -682,7 +530,7 @@
         },
         {
           "refId": "C",
-          "expr": "max by (task) (midpoint_task_last_run_finish_timestamp_seconds{job=\"$job\",instance=\"$instance\"}) * 1000",
+          "expr": "max by (task) (midpoint_task_last_run_finish_timestamp_seconds{instance=\"$instance\"}) * 1000",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -694,7 +542,7 @@
         },
         {
           "refId": "D",
-          "expr": "max by (task) (midpoint_task_last_run_duration_seconds{job=\"$job\",instance=\"$instance\"})",
+          "expr": "max by (task) (midpoint_task_last_run_duration_seconds{instance=\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -706,7 +554,7 @@
         },
         {
           "refId": "E",
-          "expr": "max by (task) (midpoint_task_schedule_interval_seconds{job=\"$job\",instance=\"$instance\"} > 0)",
+          "expr": "max by (task) (midpoint_task_schedule_interval_seconds{instance=\"$instance\"} > 0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -718,7 +566,7 @@
         },
         {
           "refId": "F",
-          "expr": "((time() - max by (task) (midpoint_task_last_run_finish_timestamp_seconds{job=\"$job\",instance=\"$instance\"})) - max by (task) (midpoint_task_schedule_interval_seconds{job=\"$job\",instance=\"$instance\"} > 0)) > 0",
+          "expr": "((time() - max by (task) (midpoint_task_last_run_finish_timestamp_seconds{instance=\"$instance\"})) - max by (task) (midpoint_task_schedule_interval_seconds{instance=\"$instance\"} > 0)) > 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -730,7 +578,7 @@
         },
         {
           "refId": "G",
-          "expr": "max by (task) (midpoint_task_progress{job=\"$job\",instance=\"$instance\"})",
+          "expr": "max by (task) (midpoint_task_progress{instance=\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -742,7 +590,7 @@
         },
         {
           "refId": "H",
-          "expr": "max by (task) (midpoint_task_items{job=\"$job\",instance=\"$instance\",outcome=\"success\"})",
+          "expr": "max by (task) (midpoint_task_items{instance=\"$instance\",outcome=\"success\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -754,7 +602,7 @@
         },
         {
           "refId": "I",
-          "expr": "max by (task) (midpoint_task_items{job=\"$job\",instance=\"$instance\",outcome=\"failure\"})",
+          "expr": "max by (task) (midpoint_task_items{instance=\"$instance\",outcome=\"failure\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -766,7 +614,7 @@
         },
         {
           "refId": "J",
-          "expr": "max by (task) (midpoint_task_items{job=\"$job\",instance=\"$instance\",outcome=\"skip\"})",
+          "expr": "max by (task) (midpoint_task_items{instance=\"$instance\",outcome=\"skip\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1071,7 +919,7 @@
         "x": 0,
         "y": 5
       },
-      "id": 10
+      "id": 6
     },
     {
       "type": "row",
@@ -1084,7 +932,7 @@
         "x": 0,
         "y": 15
       },
-      "id": 11
+      "id": 7
     },
     {
       "type": "state-timeline",
@@ -1096,7 +944,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"success|not_applicable\"}) * 1) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"warning|handled_error\"}) * 2) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"in_progress\"}) * 3) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"partial_error\"}) * 4) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"fatal_error\"}) * 5) or (max by (task) (midpoint_task_last_run_result{job=\"$job\",instance=\"$instance\",result=~\"unknown\"}) * 6)",
+          "expr": "(max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"success|not_applicable\"}) * 1) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"warning|handled_error\"}) * 2) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"in_progress\"}) * 3) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"partial_error\"}) * 4) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"fatal_error\"}) * 5) or (max by (task) (midpoint_task_last_run_result{instance=\"$instance\",result=~\"unknown\"}) * 6)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1186,7 +1034,7 @@
         "x": 0,
         "y": 16
       },
-      "id": 12
+      "id": 8
     },
     {
       "type": "state-timeline",
@@ -1198,7 +1046,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"running\"}) * 1) or (max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"runnable\"}) * 2) or (max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"waiting\"}) * 3) or (max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"suspended\"}) * 4) or (max by (task) (midpoint_task_execution_state{job=\"$job\",instance=\"$instance\",state=\"closed\"}) * 5)",
+          "expr": "(max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"running\"}) * 1) or (max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"runnable\"}) * 2) or (max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"waiting\"}) * 3) or (max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"suspended\"}) * 4) or (max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"closed\"}) * 5)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1282,7 +1130,7 @@
         "x": 12,
         "y": 16
       },
-      "id": 13
+      "id": 9
     },
     {
       "type": "timeseries",
@@ -1294,7 +1142,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (task) (midpoint_task_last_run_duration_seconds{job=\"$job\",instance=\"$instance\"})",
+          "expr": "max by (task) (midpoint_task_last_run_duration_seconds{instance=\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1350,7 +1198,7 @@
         "x": 0,
         "y": 25
       },
-      "id": 14
+      "id": 10
     },
     {
       "type": "timeseries",
@@ -1362,7 +1210,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (task) (midpoint_task_items{job=\"$job\",instance=\"$instance\",outcome=\"failure\"}) > 0",
+          "expr": "max by (task) (midpoint_task_items{instance=\"$instance\",outcome=\"failure\"}) > 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1418,7 +1266,7 @@
         "x": 12,
         "y": 25
       },
-      "id": 15
+      "id": 11
     },
     {
       "type": "timeseries",
@@ -1430,7 +1278,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_tasks{job=\"$job\",instance=\"$instance\",execution_state!=\"closed\"}",
+          "expr": "midpoint_tasks{instance=\"$instance\",execution_state!=\"closed\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1482,7 +1330,7 @@
         "x": 18,
         "y": 25
       },
-      "id": 16
+      "id": 12
     }
   ]
 }

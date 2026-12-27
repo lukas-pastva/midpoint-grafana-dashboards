@@ -17,7 +17,19 @@ OUT = ROOT / "dashboards"
 CHART = ROOT / "charts" / "midpoint-grafana-dashboards"
 
 DS = {"type": "prometheus", "uid": "${datasource}"}
-SEL = 'job="$job",instance="$instance"'
+
+# Labels the midPoints are grouped by, besides `instance`: (label, title of its filter). Every
+# dashboard gets a filter for each of them. The chart of midpoint-exporter sets them from its
+# `labels`. For a fleet that is grouped differently, change the list and run this script again.
+GROUPS = [("env", "Environment"), ("country", "Country")]
+
+# One midPoint: what the dashboards about a single instance select. There is no `job` in it, so
+# that it does not matter how a midPoint delivers its metrics or what its scrape job is called.
+SEL = 'instance="$instance"'
+# Every midPoint the filters let through: what the dashboard of all instances selects.
+FLEET = ",".join(['%s=~"$%s"' % (label, label) for label, _ in GROUPS] + ['instance=~"$instance"'])
+# A row of a table of midPoints: the instance and the labels it is grouped by.
+BY = ", ".join(["instance"] + [label for label, _ in GROUPS])
 
 # Rates are taken over a fixed window: the exporter reads midPoint once a minute by default, so
 # Grafana's $__rate_interval (made for 15-30 s scrapes) would often hold a single sample.
@@ -34,6 +46,11 @@ def m(metric, labels=""):
 
 def rate(metric, labels=""):
     return "rate(%s[%s])" % (m(metric, labels), WINDOW)
+
+
+def fleet(expr):
+    """The same expression for every midPoint the filters let through instead of the chosen one."""
+    return expr.replace(SEL, FLEET)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -140,18 +157,28 @@ def timeline(title, queries, states, description=""):
                           "tooltip": {"mode": "single"}})
 
 
-def table(title, columns, key, description="", sort=None):
-    """One row per value of the label `key`, one column per query.
+def table(title, columns, key, description="", sort=None, links=None):
+    """One row per combination of the labels in `key`, one column per query.
 
+    key: a label, or a list of labels and (label, header) pairs.
     columns: list of (header, expression, properties); properties is a dict with any of unit,
-    decimals, mappings, thresholds (colours the text of the cell), width.
+    decimals, mappings, thresholds (colours the text of the cell), width, and label: show this
+    label of the result (a version, say) instead of its value.
+    links: what a click on a cell of the first key column offers, a list of (title, url).
     """
-    queries, overrides, rename, order = [], [], {}, {key: 0}
+    keys = [(item, item) if isinstance(item, str) else item for item in ([key] if isinstance(key, str) else key)]
+    queries, overrides, hidden = [], [], {"Time": True}
+    rename = {label: header for label, header in keys if label != header}
+    order = {label: index for index, (label, _) in enumerate(keys)}
     for index, (header, expr, properties) in enumerate(columns):
         ref = chr(ord("A") + index)
         queries.append(target(expr, ref=ref, instant=True, table=True))
-        rename["Value #" + ref] = header
-        order["Value #" + ref] = index + 1
+        field, properties = "Value #" + ref, dict(properties)
+        if "label" in properties:
+            hidden[field] = True
+            field = properties.pop("label")
+        rename[field] = header
+        order[field] = len(keys) + index
         wanted = []
         for name, value in properties.items():
             if name == "thresholds":
@@ -166,10 +193,13 @@ def table(title, columns, key, description="", sort=None):
                 wanted.append({"id": name, "value": value})
         if wanted:
             overrides.append({"matcher": {"id": "byName", "options": header}, "properties": wanted})
+    if links:
+        overrides.append({"matcher": {"id": "byName", "options": keys[0][1]},
+                          "properties": [{"id": "links", "value": [{"title": name, "url": url} for name, url in links]}]})
     made = {"type": "table", "title": title, "datasource": DS, "targets": queries,
             "transformations": [
                 {"id": "merge", "options": {}},
-                {"id": "organize", "options": {"excludeByName": {"Time": True}, "renameByName": rename, "indexByName": order}}],
+                {"id": "organize", "options": {"excludeByName": hidden, "renameByName": rename, "indexByName": order}}],
             "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}, "filterable": True},
                                          "noValue": "–", "color": {"mode": "thresholds"},
                                          "thresholds": steps(base="text")},
@@ -187,11 +217,14 @@ def text(content):
 
 
 class Board:
-    """Places panels on Grafana's 24-column grid, left to right, row by row."""
+    """Places panels on Grafana's 24-column grid, left to right, row by row.
 
-    def __init__(self, uid, title, description):
-        self.uid, self.title, self.description = uid, title, description
-        self.panels, self.x, self.y, self.row_height = [], 0, 0, 0
+    fleet: the dashboard is about all midPoints, so `instance` takes several values.
+    """
+
+    def __init__(self, uid, title, description, fleet=False):
+        self.uid, self.title, self.description, self.fleet = uid, title, description, fleet
+        self.panels, self.x, self.y, self.row_height, self.last = [], 0, 0, 0, None
 
     def row(self, title):
         self._wrap()
@@ -199,25 +232,45 @@ class Board:
                             "gridPos": {"h": 1, "w": 24, "x": 0, "y": self.y}})
         self.y += 1
 
-    def add(self, made, w, h):
-        if self.x + w > 24:
-            self._wrap()
-        made["gridPos"] = {"h": h, "w": w, "x": self.x, "y": self.y}
-        self.x += w
-        self.row_height = max(self.row_height, h)
+    def add(self, made, w, h, under=False):
+        """under: put the panel below the previous one, in its column, instead of next to it."""
+        if under:
+            made["gridPos"] = {"h": h, "w": self.last["w"], "x": self.last["x"], "y": self.last["y"] + self.last["h"]}
+        else:
+            if self.x + w > 24:
+                self._wrap()
+            made["gridPos"] = {"h": h, "w": w, "x": self.x, "y": self.y}
+            self.x += w
+        self.last = made["gridPos"]
+        self.row_height = max(self.row_height, self.last["y"] + self.last["h"] - self.y)
         self.panels.append(made)
 
     def _wrap(self):
         self.y += self.row_height
         self.x, self.row_height = 0, 0
 
+    def variables(self):
+        def query(name, label, expr, several):
+            made = {"name": name, "label": label, "type": "query", "datasource": DS, "definition": expr,
+                    "query": {"query": expr, "refId": "variable-" + name, "qryType": 1},
+                    "refresh": 2, "sort": 1, "multi": several, "includeAll": several, "hide": 0, "options": [], "current": {}}
+            if several:
+                # ".*" and not the list of values: a midPoint without the label still passes "All".
+                made.update({"allValue": ".*", "current": {"selected": True, "text": ["All"], "value": ["$__all"]}})
+            return made
+        made = [{"name": "datasource", "label": "Data source", "type": "datasource", "query": "prometheus",
+                 "refresh": 1, "hide": 0, "multi": False, "includeAll": False, "options": [], "current": {}}]
+        for label, title in GROUPS:
+            made.append(query(label, title, "label_values(midpoint_up, %s)" % label, True))
+        groups = ",".join('%s=~"$%s"' % (label, label) for label, _ in GROUPS)
+        made.append(query("instance", "midPoint", "label_values(midpoint_up{%s}, instance)" % groups, self.fleet))
+        # Any other label, without a variable of its own: Grafana adds the chosen matchers to every query.
+        made.append({"name": "filters", "label": "Filters", "type": "adhoc", "datasource": DS, "filters": [], "hide": 0})
+        return made
+
     def json(self):
         for index, made in enumerate(self.panels):
             made["id"] = index + 1
-        variable = lambda name, label, query: {
-            "name": name, "label": label, "type": "query", "datasource": DS, "definition": query,
-            "query": {"query": query, "refId": "variable-" + name, "qryType": 1},
-            "refresh": 2, "sort": 1, "multi": False, "includeAll": False, "hide": 0, "options": [], "current": {}}
         return {
             "uid": self.uid, "title": self.title, "description": self.description, "tags": ["midpoint"],
             "timezone": "browser", "editable": True, "graphTooltip": 1, "refresh": "1m",
@@ -227,12 +280,7 @@ class Board:
                                       "type": "dashboard"}]},
             "links": [{"type": "dashboards", "title": "midPoint", "tags": ["midpoint"], "asDropdown": False,
                        "includeVars": True, "keepTime": True, "targetBlank": False, "icon": "external link"}],
-            "templating": {"list": [
-                {"name": "datasource", "label": "Data source", "type": "datasource", "query": "prometheus",
-                 "refresh": 1, "hide": 0, "multi": False, "includeAll": False, "options": [], "current": {}},
-                variable("job", "Job", "label_values(midpoint_up, job)"),
-                variable("instance", "midPoint", 'label_values(midpoint_up{job="$job"}, instance)'),
-            ]},
+            "templating": {"list": self.variables()},
             "panels": self.panels,
         }
 
@@ -260,14 +308,26 @@ SATURATION = [(THREADS, "Tomcat threads busy"), (CONNECTIONS, "Tomcat connection
               (CPU, "CPU of the JVM"), (FILES, "Open files"), (DISK, "Disk")]
 
 # The fullest of the pools above. `or` keeps one series per label set, so each ratio gets its own label first.
-WORST = "max(%s)" % " or ".join('label_replace(%s, "pool", "%s", "", "")' % (expr, name) for expr, name in SATURATION)
+ANY_POOL = " or ".join('label_replace(%s, "pool", "%s", "", "")' % (expr, name) for expr, name in SATURATION)
+WORST = "max(%s)" % ANY_POOL
 
-RESOURCES_DOWN = "count(%s == 0 unless on (job, instance, resource) %s == 1) or vector(0)" % (
-    m("midpoint_resource_up"), m("midpoint_resource_maintenance"))
-TASKS_FAILED = "count(%s == 1) or vector(0)" % m("midpoint_task_last_run_result", 'result=~"fatal_error|partial_error"')
+# What is wrong, one series per thing that is wrong ...
+RESOURCE_DOWN = "%s == 0 unless on (job, instance, resource) %s == 1" % (m("midpoint_resource_up"), m("midpoint_resource_maintenance"))
+TASK_FAILED = "%s == 1" % m("midpoint_task_last_run_result", 'result=~"fatal_error|partial_error"')
+NODE_BAD = "%s == 0 or %s == 1" % (m("midpoint_node_up"), m("midpoint_node_error"))
+COLLECTOR_FAILING = "%s == 0" % m("midpoint_exporter_collector_success")
+
+
+def how_many(series):
+    return "count(%s) or vector(0)" % series
+
+
+# ... and how many of them the chosen midPoint has.
+RESOURCES_DOWN = how_many(RESOURCE_DOWN)
+TASKS_FAILED = how_many(TASK_FAILED)
 ITEMS_FAILED = "sum(%s) or vector(0)" % m("midpoint_task_items", 'outcome="failure"')
-NODES_BAD = "(count(%s == 0 or %s == 1) or vector(0))" % (m("midpoint_node_up"), m("midpoint_node_error"))
-COLLECTORS_FAILING = "count(%s == 0) or vector(0)" % m("midpoint_exporter_collector_success")
+NODES_BAD = how_many(NODE_BAD)
+COLLECTORS_FAILING = how_many(COLLECTOR_FAILING)
 
 UP_STATES = {1: ("UP", GOOD), 0: ("DOWN", CRITICAL)}
 COUNT_OF_PROBLEMS = steps(1, CRITICAL, base=GOOD)
@@ -296,14 +356,14 @@ def golden_signals():
     board.add(stat("midPoint", m("midpoint_up"), mappings=mapping(UP_STATES), colour="background",
                    description="Health endpoint of midPoint as the exporter sees it. No value: the exporter itself is not delivering."), 3, 4)
     board.add(stat("Requests", REQUESTS, unit="reqps", decimals=2, spark=True,
-                   description="Traffic: HTTP requests served by Tomcat, GUI and REST together. The exporter's own requests are in it (about one per second)."), 4, 4)
-    board.add(stat("Average response time", LATENCY, unit="s", decimals=0, spark=True, thresholds=steps(1, WARNING, 3, CRITICAL, base="text"),
-                   description="Latency: time spent on requests divided by their number. Tomcat keeps no histogram, so there are no percentiles."), 4, 4)
+                   description="Traffic: HTTP requests served by Tomcat, GUI and REST together. The exporter's own requests are in it (about one per second)."), 3, 4)
+    board.add(stat("Response time", LATENCY, unit="s", decimals=0, spark=True, thresholds=steps(1, WARNING, 3, CRITICAL, base="text"),
+                   description="Latency: average over %s, time spent on requests divided by their number. Tomcat keeps no histogram, so there are no percentiles." % WINDOW), 4, 4)
     board.add(stat("Failed requests", "(%s) or vector(0)" % ERROR_RATIO, unit="percentunit", decimals=1, spark=True,
                    thresholds=steps(0.01, WARNING, 0.05, CRITICAL),
                    description="Errors: share of requests Tomcat counted as failed. That is answers with status 400 and above, so wrong passwords and missing pages are in it too."), 4, 4)
     board.add(stat("Fullest pool", WORST, unit="percentunit", decimals=0, thresholds=steps(0.7, WARNING, 0.85, CRITICAL),
-                   description="Saturation: the highest of the ratios in the Saturation row (threads, connections, heap, CPU, open files, disk)."), 3, 4)
+                   description="Saturation: the highest of the ratios in the Saturation row (threads, connections, heap, CPU, open files, disk)."), 4, 4)
     board.add(_legend(stat("Version", m("midpoint_build_info"), text="name", description="Version of midPoint."), "{{version}}"), 3, 4)
     board.add(stat("Up for", m("midpoint_process_uptime_seconds"), unit="dtdurations", decimals=0,
                    description="Time since the JVM of midPoint started."), 3, 4)
@@ -313,11 +373,11 @@ def golden_signals():
                          description="Average over %s. A rise with steady traffic points at the repository, a resource or garbage collection." % WINDOW), 10, 8)
     board.add(timeseries("Response time seen from outside", [(m("midpoint_probe_duration_seconds"), "{{probe}}")], unit="s",
                          description="How long the exporter waited for the health endpoint and for a small REST call (who am I). Measured once per round, from where the exporter runs."), 10, 8)
-    board.add(stat("Slowest request since start", m("midpoint_tomcat_global_request_max_seconds"), unit="s", decimals=1,
+    board.add(stat("Slowest request", m("midpoint_tomcat_global_request_max_seconds"), unit="s", decimals=1,
                    description="The longest request Tomcat has served since midPoint started. It never goes down until a restart."), 4, 4)
-    board.add(stat("GC pause, longest recent", m("midpoint_jvm_gc_pause_seconds_max"), unit="s", decimals=3,
+    board.add(stat("Longest GC pause", m("midpoint_jvm_gc_pause_seconds_max"), unit="s", decimals=3,
                    thresholds=steps(1, WARNING, 5, CRITICAL, base="text"),
-                   description="Longest recent stop-the-world pause of the garbage collector. Every request waits through it."), 4, 4)
+                   description="Longest recent stop-the-world pause of the garbage collector. Every request waits through it."), 4, 4, under=True)
 
     board.row("Traffic")
     board.add(timeseries("Requests per second", [(REQUESTS, "requests")], unit="reqps"), 8, 7)
@@ -329,17 +389,17 @@ def golden_signals():
                          description="GUI sessions. REST requests authenticate each time and open no session."), 8, 7)
 
     board.row("Errors")
+    for title, expr, description, width in [
+            ("Resources down", RESOURCES_DOWN, "Resources whose last availability status is not up, those in maintenance aside.", 5),
+            ("Tasks with errors", TASKS_FAILED, "Open tasks whose last run ended with a fatal or partial error.", 5),
+            ("Failed items in tasks", ITEMS_FAILED, "Objects the current runs of the tasks failed to process.", 5),
+            ("Nodes with problems", NODES_BAD, "Nodes of midPoint that are down or report an error state.", 5),
+            ("Failing collectors", COLLECTORS_FAILING, "Parts of the exporter that could not read midPoint. Their panels are empty or stale.", 4)]:
+        board.add(stat(title, expr, description=description, thresholds=COUNT_OF_PROBLEMS, colour="value"), width, 4)
     board.add(timeseries("Failed requests", [("(%s) or (%s * 0)" % (ERROR_RATIO, REQUESTS), "share of requests")], unit="percentunit",
                          thresholds=steps(0.01, WARNING, 0.05, CRITICAL, base="transparent"),
-                         description="Share of requests answered with status 400 and above."), 8, 7)
-    board.add(timeseries("Failed requests per second", [(ERRORS, "failed")], unit="reqps"), 6, 7)
-    for title, expr, description in [
-            ("Resources down", RESOURCES_DOWN, "Resources whose last availability status is not up, those in maintenance aside."),
-            ("Tasks with errors", TASKS_FAILED, "Open tasks whose last run ended with a fatal or partial error."),
-            ("Failed items in tasks", ITEMS_FAILED, "Objects the current runs of the tasks failed to process."),
-            ("Nodes with problems", NODES_BAD, "Nodes of midPoint that are down or report an error state."),
-            ("Collectors failing", COLLECTORS_FAILING, "Parts of the exporter that could not read midPoint. Their panels are empty or stale.")]:
-        board.add(stat(title, expr, description=description, thresholds=COUNT_OF_PROBLEMS, colour="value"), 2, 7)
+                         description="Share of requests answered with status 400 and above."), 12, 7)
+    board.add(timeseries("Failed requests per second", [(ERRORS, "failed")], unit="reqps"), 12, 7)
 
     board.row("Saturation")
     board.add(meters("How full", SATURATION, description="Each against its own limit: Tomcat's thread pool and connection limit, the maximum heap, the limit of open files, the disk midPoint lives on."), 8, 8)
@@ -359,16 +419,15 @@ def _legend(made, legend):
 def identity_governance():
     board = Board("midpoint-identity-governance", "midPoint / Identity governance",
                   "What midPoint manages: identities, resources and their accounts, approvals and certification.")
-    for title, expr in [("Users enabled", m("midpoint_users", 'status="enabled"')),
-                        ("Users disabled", m("midpoint_users", 'status="disabled"')),
-                        ("Users archived", m("midpoint_users", 'status="archived"')),
-                        ("Roles", m("midpoint_objects", 'type="roles"')),
+    board.add(stat("Users", [(m("midpoint_users", 'status="%s"' % status), status) for status in ["enabled", "disabled", "archived"]],
+                   text="value_and_name", description="Users by their effective activation status."), 8, 4)
+    for title, expr in [("Roles", m("midpoint_objects", 'type="roles"')),
                         ("Orgs", m("midpoint_objects", 'type="orgs"')),
                         ("Services", m("midpoint_objects", 'type="services"')),
                         ("Resources", m("midpoint_objects", 'type="resources"'))]:
         board.add(stat(title, expr, spark=True), 3, 4)
     board.add(stat("Resources down", RESOURCES_DOWN, thresholds=COUNT_OF_PROBLEMS,
-                   description="Resources whose last availability status is not up, those in maintenance aside."), 3, 4)
+                   description="Resources whose last availability status is not up, those in maintenance aside."), 4, 4)
 
     board.row("Resources")
     accounts = lambda labels: "sum by (resource) (%s)" % m("midpoint_shadows_by_situation", 'kind="account",%s' % labels)
@@ -413,13 +472,13 @@ def identity_governance():
 def tasks():
     board = Board("midpoint-tasks", "midPoint / Tasks",
                   "Tasks of midPoint: reconciliation, import, live synchronization, recomputation and the system tasks.")
-    for state in ["running", "runnable", "waiting", "suspended", "closed"]:
-        board.add(stat(state.capitalize(), m("midpoint_tasks", 'execution_state="%s"' % state), spark=True,
-                       description="Tasks in execution state %s, subtasks included." % state), 3, 4)
-    board.add(stat("With errors", TASKS_FAILED, thresholds=COUNT_OF_PROBLEMS, description="Open tasks whose last run ended with a fatal or partial error."), 3, 4)
-    board.add(stat("Failed items", ITEMS_FAILED, thresholds=COUNT_OF_PROBLEMS, description="Objects the current runs failed to process."), 3, 4)
+    board.add(stat("Tasks by state", [(m("midpoint_tasks", 'execution_state="%s"' % state), state)
+                                      for state in ["running", "runnable", "waiting", "suspended", "closed"]],
+                   text="value_and_name", description="Tasks by execution state, subtasks included."), 10, 4)
+    board.add(stat("With errors", TASKS_FAILED, thresholds=COUNT_OF_PROBLEMS, description="Open tasks whose last run ended with a fatal or partial error."), 5, 4)
+    board.add(stat("Failed items", ITEMS_FAILED, thresholds=COUNT_OF_PROBLEMS, description="Objects the current runs failed to process."), 5, 4)
     board.add(stat("Scheduler", "min(%s)" % m("midpoint_node_scheduler_running"), mappings=mapping({1: ("running", GOOD), 0: ("stopped", CRITICAL)}),
-                   description="Whether the task scheduler runs on every node. A stopped scheduler runs no tasks."), 3, 4)
+                   description="Whether the task scheduler runs on every node. A stopped scheduler runs no tasks."), 4, 4)
 
     board.row("Open tasks")
     late = ("(time() - max by (task) (%s)) - max by (task) (%s > 0)" %
@@ -509,17 +568,16 @@ def exporter():
     board = Board("midpoint-exporter", "midPoint / Exporter",
                   "Health of midpoint-exporter itself: can it read midPoint, what does it cost midPoint, does pushing work.")
     board.add(stat("Exporter", "max(%s)" % m("midpoint_exporter_build_info"), mappings=mapping({1: ("delivering", GOOD)}), no_value="no data",
-                   colour="background", description="No data: nothing arrives from the exporter, neither scraped nor pushed."), 4, 4)
+                   colour="background", description="No data: nothing arrives from the exporter, neither scraped nor pushed."), 3, 4)
     board.add(_legend(stat("Version", m("midpoint_exporter_build_info"), text="name"), "{{version}}"), 3, 4)
-    board.add(stat("Collectors failing", COLLECTORS_FAILING, thresholds=COUNT_OF_PROBLEMS), 3, 4)
-    board.add(stat("Login to midPoint", m("midpoint_exporter_authentication_paused"), mappings=mapping({0: ("accepted", GOOD), 1: ("REFUSED", CRITICAL)}), colour="background",
-                   description="REFUSED: midPoint answered 401. The exporter stopped sending its credentials for a while, so that it does not lock its own account. Check the password and whether the user is locked or disabled."), 4, 4)
+    board.add(stat("Login", m("midpoint_exporter_authentication_paused"), mappings=mapping({0: ("accepted", GOOD), 1: ("REFUSED", CRITICAL)}), colour="background",
+                   description="REFUSED: midPoint answered 401. The exporter stopped sending its credentials for a while, so that it does not lock its own account. Check the password and whether the user is locked or disabled."), 3, 4)
+    board.add(stat("Failing collectors", COLLECTORS_FAILING, thresholds=COUNT_OF_PROBLEMS,
+                   description="Parts of the exporter that could not read midPoint. Their panels on the other dashboards are empty."), 5, 4)
     board.add(stat("Requests to midPoint", "sum(%s)" % rate("midpoint_exporter_http_requests_total"), unit="reqps", decimals=2, spark=True,
-                   description="What the monitoring costs midPoint. Each request is also a login, which midPoint may record in its audit."), 4, 4)
+                   description="What the monitoring costs midPoint. Each request is also a login, which midPoint may record in its audit."), 5, 4)
     board.add(stat("Push queue", m("midpoint_exporter_remote_write_queue_length"), thresholds=steps(3, WARNING, 60, CRITICAL), no_value="pull only",
-                   description="Rounds of metrics waiting to be pushed. Above zero for long: the receiver is unreachable."), 3, 4)
-    board.add(stat("Samples dropped", "sum(increase(%s[1d]))" % m("midpoint_exporter_remote_write_dropped_samples_total"), thresholds=COUNT_OF_PROBLEMS, no_value="pull only", decimals=0,
-                   description="Samples lost in the last day: the queue was full or the receiver refused them."), 3, 4)
+                   description="Rounds of metrics waiting to be pushed. Above zero for long: the receiver is unreachable."), 5, 4)
 
     board.row("Reading midPoint")
     board.add(timeline("Collectors", [(m("midpoint_exporter_collector_success"), "{{collector}}")], {1: ("ok", GOOD), 0: ("failing", CRITICAL)},
@@ -534,13 +592,114 @@ def exporter():
 
     board.row("Pushing (remote write)")
     board.add(timeseries("Push requests", [("sum by (result) (%s) * 60" % rate("midpoint_exporter_remote_write_requests_total"), "{{result}} per minute")], fill=0,
-                         description="success, retry (receiver unreachable or busy) and rejected (receiver refused the data)."), 8, 7)
-    board.add(timeseries("Samples pushed per second", [(rate("midpoint_exporter_remote_write_samples_total"), "samples")], fill=0), 8, 7)
-    board.add(timeseries("Queue", [(m("midpoint_exporter_remote_write_queue_length"), "rounds waiting")], fill=0), 8, 7)
+                         description="success, retry (receiver unreachable or busy) and rejected (receiver refused the data)."), 7, 7)
+    board.add(timeseries("Samples pushed per second", [(rate("midpoint_exporter_remote_write_samples_total"), "samples")], fill=0), 7, 7)
+    board.add(timeseries("Queue", [(m("midpoint_exporter_remote_write_queue_length"), "rounds waiting")], fill=0), 6, 7)
+    board.add(stat("Samples dropped", "sum(increase(%s[1d]))" % m("midpoint_exporter_remote_write_dropped_samples_total"), thresholds=COUNT_OF_PROBLEMS, no_value="pull only", decimals=0,
+                   description="Samples lost in the last day: the queue was full or the receiver refused them."), 4, 7)
     return board
 
 
-BOARDS = [golden_signals, identity_governance, tasks, jvm, exporter]
+def all_instances():
+    board = Board("midpoint-all-instances", "midPoint / All instances",
+                  "Every midPoint the exporters report on, side by side: which are up, which need attention and how they compare. "
+                  "Narrow the list by environment, country or any other label; click an instance in the table for its own dashboards.",
+                  fleet=True)
+    up = fleet(m("midpoint_up"))
+    each = lambda expr, how="max": "%s by (instance) (%s)" % (how, fleet(expr))    # a line per midPoint
+    row = lambda expr, how="max": "%s by (%s) (%s)" % (how, BY, fleet(expr))       # a table row per midPoint
+    total = lambda series: how_many(fleet(series))
+    # How many of something each midPoint has, zero included: a midPoint with no problem keeps its line and its cell.
+    count_each = lambda series: "count by (instance) (%s) or max by (instance) (%s) * 0" % (fleet(series), up)
+    count_row = lambda series: "count by (%s) (%s) or max by (%s) (%s) * 0" % (BY, fleet(series), BY, up)
+    line = "{{instance}}"
+
+    board.add(stat("Instances", "count(%s)" % up, description="midPoints that deliver metrics and pass the filters above."), 3, 4)
+    board.add(stat("Up", "count(%s == 1) or vector(0)" % up, description="midPoints whose health endpoint answers."), 3, 4)
+    board.add(stat("Down", "count(%s == 0) or vector(0)" % up, thresholds=COUNT_OF_PROBLEMS,
+                   description="midPoints whose exporter delivers but whose health endpoint does not answer. An exporter that stopped delivering is not here: see the alert MidpointNotReporting."), 3, 4)
+    board.add(stat("Resources down", total(RESOURCE_DOWN), thresholds=COUNT_OF_PROBLEMS,
+                   description="Resources whose last availability status is not up, those in maintenance aside, over all selected midPoints."), 4, 4)
+    board.add(stat("Tasks with errors", total(TASK_FAILED), thresholds=COUNT_OF_PROBLEMS,
+                   description="Open tasks whose last run ended with a fatal or partial error, over all selected midPoints."), 4, 4)
+    board.add(stat("Node problems", total(NODE_BAD), thresholds=COUNT_OF_PROBLEMS,
+                   description="Nodes of midPoint that are down or report an error state, over all selected midPoints."), 4, 4)
+    board.add(stat("Users", "sum(%s)" % fleet(m("midpoint_objects", 'type="users"')), spark=True,
+                   description="Users managed by the selected midPoints together."), 3, 4)
+
+    dashboards = [("Golden signals", "midpoint-golden-signals"), ("Identity governance", "midpoint-identity-governance"),
+                  ("Tasks", "midpoint-tasks"), ("JVM and Tomcat", "midpoint-jvm"), ("Exporter", "midpoint-exporter")]
+    problems = {"thresholds": steps(1, CRITICAL, base="text")}
+    board.add(table("Instances", [
+        ("Status", row(m("midpoint_up")), {"mappings": mapping(UP_STATES), "width": 80}),
+        ("Version", "max by (%s, version) (%s)" % (BY, fleet(m("midpoint_build_info"))), {"label": "version", "width": 90}),
+        ("Up for", row(m("midpoint_process_uptime_seconds")), {"unit": "dtdurations", "decimals": 0}),
+        ("Requests", row(REQUESTS, "sum"), {"unit": "reqps", "decimals": 2}),
+        ("Response time", row(LATENCY), {"unit": "s", "decimals": 0, "thresholds": steps(1, WARNING, 3, CRITICAL, base="text")}),
+        ("Failed requests", row(ERROR_RATIO), {"unit": "percentunit", "decimals": 1, "thresholds": steps(0.01, WARNING, 0.05, CRITICAL, base="text")}),
+        ("Fullest pool", "max by (%s) (%s)" % (BY, fleet(ANY_POOL)), {"unit": "percentunit", "decimals": 0, "thresholds": steps(0.7, WARNING, 0.85, CRITICAL, base="text")}),
+        ("Nodes", row(m("midpoint_node_up"), "count"), {}),
+        ("Node problems", count_row(NODE_BAD), problems),
+        ("Resources down", count_row(RESOURCE_DOWN), problems),
+        ("Tasks with errors", count_row(TASK_FAILED), problems),
+        ("Users", row(m("midpoint_objects", 'type="users"')), {}),
+        ("Open work items", row(m("midpoint_work_items_open")), {}),
+        ("Failing collectors", count_row(COLLECTOR_FAILING), problems),
+    ], key=[("instance", "midPoint")] + GROUPS, sort=("Status", False),
+        links=[(name, "/d/%s?var-instance=${__value.raw}&var-datasource=${datasource}&${__url_time_range}" % uid) for name, uid in dashboards],
+        description="One row per midPoint, the ones that are down first. Response time and failed requests are averages over %s. "
+                    "Failing collectors: parts of midPoint its exporter could not read, so the rest of the row may be empty. "
+                    "Click the name of a midPoint to open one of its dashboards." % WINDOW), 24, 8)
+    board.add(timeline("Availability", [(each(m("midpoint_up")), line)], UP_STATES,
+                       description="Health of each midPoint over time. A gap means its exporter delivered nothing."), 24, 5)
+
+    compare = lambda title, expr, description="", **options: timeseries(
+        title, [(expr, line)], description=description, legend="table", fill=0, **options)
+
+    board.row("Latency")
+    board.add(compare("Average response time", each(LATENCY), unit="s",
+                      description="Time spent on requests divided by their number, over %s." % WINDOW), 12, 8)
+    board.add(compare("Response time seen from outside", each(m("midpoint_probe_duration_seconds", 'probe="health"')), unit="s",
+                      description="How long each exporter waited for the health endpoint of its midPoint. It includes the network between the two."), 12, 8)
+
+    board.row("Traffic")
+    board.add(compare("Requests per second", each(REQUESTS, "sum"), unit="reqps",
+                      description="HTTP requests served by Tomcat, GUI and REST together, the exporter's own included."), 12, 8)
+    board.add(compare("User sessions", each(m("midpoint_tomcat_sessions_active_current_sessions")),
+                      description="Active GUI sessions."), 12, 8)
+
+    board.row("Errors")
+    board.add(compare("Failed requests", "(%s) or (%s * 0)" % (each(ERROR_RATIO), each(REQUESTS, "sum")), unit="percentunit",
+                      thresholds=steps(0.01, WARNING, 0.05, CRITICAL, base="transparent"),
+                      description="Share of requests answered with status 400 and above."), 8, 8)
+    board.add(compare("Tasks with errors", count_each(TASK_FAILED),
+                      description="Open tasks whose last run ended with a fatal or partial error."), 8, 8)
+    board.add(compare("Resources down", count_each(RESOURCE_DOWN),
+                      description="Resources whose last availability status is not up, those in maintenance aside."), 8, 8)
+
+    board.row("Saturation")
+    board.add(compare("Fullest pool", "max by (instance) (%s)" % fleet(ANY_POOL), unit="percentunit", maximum=1,
+                      thresholds=steps(0.85, CRITICAL, base="transparent"),
+                      description="The highest of: Tomcat threads busy, Tomcat connections, JVM heap, CPU of the JVM, open files, disk. Which one it is shows on Golden signals of that midPoint."), 8, 8)
+    board.add(compare("JVM heap used", each(HEAP), unit="percentunit", maximum=1), 8, 8)
+    board.add(compare("CPU of the JVM", each(CPU), unit="percentunit", maximum=1), 8, 8)
+
+    board.row("Identities")
+    board.add(compare("Users", each(m("midpoint_objects", 'type="users"'))), 8, 8)
+    board.add(compare("Accounts on resources", each(m("midpoint_shadows", 'kind="account"'), "sum"),
+                      description="Account shadows over all resources of a midPoint."), 8, 8)
+    board.add(compare("Open work items", each(m("midpoint_work_items_open")),
+                      description="Decisions somebody still has to make."), 8, 8)
+
+    board.row("Monitoring")
+    board.add(compare("Failing collectors", count_each(COLLECTOR_FAILING),
+                      description="Parts of midPoint an exporter could not read. Above zero, the other panels miss data of that midPoint."), 12, 8)
+    board.add(compare("Age of the data", "time() - %s" % each(m("midpoint_exporter_collector_last_success_timestamp_seconds", 'collector="probe"')), unit="s",
+                      description="Time since each exporter last completed a round. A midPoint that pushes shows its push interval here; a line that climbs is an exporter that cannot deliver."), 12, 8)
+    return board
+
+
+BOARDS = [all_instances, golden_signals, identity_governance, tasks, jvm, exporter]
 
 
 def render():

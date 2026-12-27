@@ -41,6 +41,33 @@ tests:
         alertname: MidpointDown
         exp_alerts: []
 
+  - name: one midPoint of several stops reporting
+    interval: 1m
+    input_series:
+      - series: 'midpoint_up{job="midpoint", instance="prod.example.com", env="prod", country="sk"}'
+        values: '1x60'
+      - series: 'midpoint_up{job="midpoint", instance="test.example.com", env="test", country="cz"}'
+        values: '1x5 stale'
+      # this one only got new labels: it still reports
+      - series: 'midpoint_up{job="midpoint-old", instance="moved.example.com"}'
+        values: '1x5 stale'
+      - series: 'midpoint_up{job="midpoint", instance="moved.example.com", env="prod", country="sk"}'
+        values: '_x6 1x54'
+    alert_rule_test:
+      - eval_time: 15m   # quiet for less than 15 minutes: not yet
+        alertname: MidpointNotReporting
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: MidpointNotReporting
+        exp_alerts:
+          - exp_labels: {severity: warning, job: midpoint, instance: test.example.com, env: test, country: cz}
+            exp_annotations:
+              summary: "midPoint test.example.com stopped reporting"
+              description: "Metrics of this midPoint arrived within the last day and nothing has arrived for 15 minutes. Its exporter is down or, in push mode, cannot reach the receiver. midPoint itself may be fine. The alert ends by itself a day after the last sample: silence it sooner for a midPoint that was removed on purpose."
+      - eval_time: 30m   # the others report, so this one stays quiet
+        alertname: MidpointMetricsMissing
+        exp_alerts: []
+
   - name: a resource in maintenance is not reported as down
     interval: 1m
     input_series:

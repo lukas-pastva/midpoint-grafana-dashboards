@@ -27,6 +27,18 @@ groups:
           summary: "No metrics from any midPoint"
           description: "Nothing has arrived from midpoint-exporter for 15 minutes, neither scraped nor pushed. The exporter is down, or in push mode it cannot reach the receiver. midPoint itself may be fine."
 
+      # One midPoint of several goes quiet: absent() above cannot see that, the others still report.
+      # `on (instance)` and not the whole label set, so that a midPoint whose labels were changed
+      # (a new env, another job) is not taken for one that disappeared.
+      - alert: MidpointNotReporting
+        expr: last_over_time(midpoint_up[1d]) unless on (instance) midpoint_up
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint {{ $labels.instance }} stopped reporting"
+          description: "Metrics of this midPoint arrived within the last day and nothing has arrived for 15 minutes. Its exporter is down or, in push mode, cannot reach the receiver. midPoint itself may be fine. The alert ends by itself a day after the last sample: silence it sooner for a midPoint that was removed on purpose."
+
       - alert: MidpointRestNotAnswering
         expr: midpoint_probe_success{probe="rest"} == 0 and on (job, instance) midpoint_up == 1 and on (job, instance) midpoint_exporter_authentication_paused == 0
         for: 10m

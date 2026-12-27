@@ -3,9 +3,10 @@
 
     python3 tools/check.py
         structure only: valid JSON, unique ids, panels inside the grid and not overlapping,
-        every panel has a query, every query selects the chosen midPoint
+        every panel has a query, every query selects the chosen midPoint (or, on the dashboard
+        of all instances, the midPoints the filters let through)
 
-    python3 tools/check.py --prometheus http://localhost:9090 [--job midpoint] [--instance HOST]
+    python3 tools/check.py --prometheus http://localhost:9090 [--instance HOST]
         also sends every query to a Prometheus that holds metrics of midpoint-exporter and
         reports the queries Prometheus refuses and those that return nothing
 
@@ -21,6 +22,8 @@ import urllib.parse
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import generate  # noqa: E402  the selectors and the group labels are defined there
 
 
 def problems_of(path, board):
@@ -43,11 +46,22 @@ def problems_of(path, board):
         if not made.get("targets"):
             found.append(where + ": no query")
         for query in made.get("targets", []):
-            if 'job="$job",instance="$instance"' not in query["expr"]:
+            if generate.SEL not in query["expr"] and generate.FLEET not in query["expr"]:
                 found.append(where + ": a query does not select the chosen midPoint")
             if query["datasource"]["uid"] != "${datasource}":
                 found.append(where + ": a query does not use the data source variable")
+    names = [variable["name"] for variable in board["templating"]["list"]]
+    for wanted in ["datasource", "instance", "filters"] + [label for label, _ in generate.GROUPS]:
+        if wanted not in names:
+            found.append("%s: no variable %r" % (path.name, wanted))
     return found
+
+
+def resolve(expr, instance):
+    """What Grafana would send: the filters on "All", the chosen midPoint by name."""
+    for label in ["instance"] + [label for label, _ in generate.GROUPS]:
+        expr = expr.replace('%s=~"$%s"' % (label, label), '%s=~".*"' % label)
+    return expr.replace("$instance", instance)
 
 
 def ask(prometheus, expr):
@@ -66,8 +80,7 @@ def ask(prometheus, expr):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--prometheus", help="base URL of a Prometheus with metrics of midpoint-exporter")
-    parser.add_argument("--job", help="value of the job variable; default: the first job that has midpoint_up")
-    parser.add_argument("--instance", help="value of the instance variable; default: the first instance of that job")
+    parser.add_argument("--instance", help="the midPoint to send the queries for; default: the first one that has midpoint_up")
     arguments = parser.parse_args()
 
     boards = {}
@@ -86,21 +99,20 @@ def main():
     print("%d dashboards, %d panels, %d queries; structure: %s" % (len(boards), panels, queries, "FAILED" if failed else "ok"))
 
     if arguments.prometheus:
-        job, instance = arguments.job, arguments.instance
-        if not job or not instance:
+        instance = arguments.instance
+        if not instance:
             url = arguments.prometheus.rstrip("/") + "/api/v1/query?" + urllib.parse.urlencode({"query": "midpoint_up"})
             with urllib.request.urlopen(url, timeout=30) as answer:
                 series = [result["metric"] for result in json.load(answer)["data"]["result"]]
-            series = [labels for labels in series if not job or labels.get("job") == job]
             if not series:
                 sys.exit("this Prometheus has no midpoint_up: nothing to check the queries against")
-            job, instance = series[0]["job"], instance or series[0]["instance"]
-        print("queries sent as job=%s instance=%s" % (job, instance))
+            instance = series[0]["instance"]
+        print("queries sent for instance=%s, filters on All" % instance)
         refused = empty = 0
         for path, board in boards.items():
             for made in board["panels"]:
                 for query in made.get("targets", []):
-                    expr = query["expr"].replace("$job", job).replace("$instance", instance)
+                    expr = resolve(query["expr"], instance)
                     count, error = ask(arguments.prometheus, expr)
                     if error:
                         refused += 1

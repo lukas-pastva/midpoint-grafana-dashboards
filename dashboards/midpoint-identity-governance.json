@@ -60,17 +60,79 @@
         "current": {}
       },
       {
-        "name": "job",
-        "label": "Job",
+        "name": "env",
+        "label": "Environment",
         "type": "query",
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(midpoint_up, job)",
+        "definition": "label_values(midpoint_up, env)",
         "query": {
-          "query": "label_values(midpoint_up, job)",
-          "refId": "variable-job",
+          "query": "label_values(midpoint_up, env)",
+          "refId": "variable-env",
+          "qryType": 1
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "hide": 0,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "allValue": ".*"
+      },
+      {
+        "name": "country",
+        "label": "Country",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(midpoint_up, country)",
+        "query": {
+          "query": "label_values(midpoint_up, country)",
+          "refId": "variable-country",
+          "qryType": 1
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "hide": 0,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "allValue": ".*"
+      },
+      {
+        "name": "instance",
+        "label": "midPoint",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
+        "query": {
+          "query": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
+          "refId": "variable-instance",
           "qryType": 1
         },
         "refresh": 2,
@@ -82,33 +144,22 @@
         "current": {}
       },
       {
-        "name": "instance",
-        "label": "midPoint",
-        "type": "query",
+        "name": "filters",
+        "label": "Filters",
+        "type": "adhoc",
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(midpoint_up{job=\"$job\"}, instance)",
-        "query": {
-          "query": "label_values(midpoint_up{job=\"$job\"}, instance)",
-          "refId": "variable-instance",
-          "qryType": 1
-        },
-        "refresh": 2,
-        "sort": 1,
-        "multi": false,
-        "includeAll": false,
-        "hide": 0,
-        "options": [],
-        "current": {}
+        "filters": [],
+        "hide": 0
       }
     ]
   },
   "panels": [
     {
       "type": "stat",
-      "title": "Users enabled",
+      "title": "Users",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -116,16 +167,42 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_users{job=\"$job\",instance=\"$instance\",status=\"enabled\"}",
+          "expr": "midpoint_users{instance=\"$instance\",status=\"enabled\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "range": true,
-          "instant": false
+          "range": false,
+          "instant": true,
+          "legendFormat": "enabled"
+        },
+        {
+          "refId": "B",
+          "expr": "midpoint_users{instance=\"$instance\",status=\"disabled\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "disabled"
+        },
+        {
+          "refId": "C",
+          "expr": "midpoint_users{instance=\"$instance\",status=\"archived\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "archived"
         }
       ],
+      "description": "Users by their effective activation status.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -154,143 +231,19 @@
           "values": false
         },
         "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "auto",
+        "graphMode": "none",
+        "textMode": "value_and_name",
         "justifyMode": "auto",
         "orientation": "auto",
         "wideLayout": true
       },
       "gridPos": {
         "h": 4,
-        "w": 3,
+        "w": 8,
         "x": 0,
         "y": 0
       },
       "id": 1
-    },
-    {
-      "type": "stat",
-      "title": "Users disabled",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "midpoint_users{job=\"$job\",instance=\"$instance\",status=\"disabled\"}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "range": true,
-          "instant": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "–",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 3,
-        "y": 0
-      },
-      "id": 2
-    },
-    {
-      "type": "stat",
-      "title": "Users archived",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "midpoint_users{job=\"$job\",instance=\"$instance\",status=\"archived\"}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "range": true,
-          "instant": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "–",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 6,
-        "y": 0
-      },
-      "id": 3
     },
     {
       "type": "stat",
@@ -302,7 +255,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_objects{job=\"$job\",instance=\"$instance\",type=\"roles\"}",
+          "expr": "midpoint_objects{instance=\"$instance\",type=\"roles\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -349,10 +302,10 @@
       "gridPos": {
         "h": 4,
         "w": 3,
-        "x": 9,
+        "x": 8,
         "y": 0
       },
-      "id": 4
+      "id": 2
     },
     {
       "type": "stat",
@@ -364,7 +317,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_objects{job=\"$job\",instance=\"$instance\",type=\"orgs\"}",
+          "expr": "midpoint_objects{instance=\"$instance\",type=\"orgs\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -411,10 +364,10 @@
       "gridPos": {
         "h": 4,
         "w": 3,
-        "x": 12,
+        "x": 11,
         "y": 0
       },
-      "id": 5
+      "id": 3
     },
     {
       "type": "stat",
@@ -426,7 +379,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_objects{job=\"$job\",instance=\"$instance\",type=\"services\"}",
+          "expr": "midpoint_objects{instance=\"$instance\",type=\"services\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -473,10 +426,10 @@
       "gridPos": {
         "h": 4,
         "w": 3,
-        "x": 15,
+        "x": 14,
         "y": 0
       },
-      "id": 6
+      "id": 4
     },
     {
       "type": "stat",
@@ -488,7 +441,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_objects{job=\"$job\",instance=\"$instance\",type=\"resources\"}",
+          "expr": "midpoint_objects{instance=\"$instance\",type=\"resources\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -535,10 +488,10 @@
       "gridPos": {
         "h": 4,
         "w": 3,
-        "x": 18,
+        "x": 17,
         "y": 0
       },
-      "id": 7
+      "id": 5
     },
     {
       "type": "stat",
@@ -550,7 +503,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_resource_up{job=\"$job\",instance=\"$instance\"} == 0 unless on (job, instance, resource) midpoint_resource_maintenance{job=\"$job\",instance=\"$instance\"} == 1) or vector(0)",
+          "expr": "count(midpoint_resource_up{instance=\"$instance\"} == 0 unless on (job, instance, resource) midpoint_resource_maintenance{instance=\"$instance\"} == 1) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -601,11 +554,11 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 3,
-        "x": 21,
+        "w": 4,
+        "x": 20,
         "y": 0
       },
-      "id": 8
+      "id": 6
     },
     {
       "type": "row",
@@ -618,7 +571,7 @@
         "x": 0,
         "y": 4
       },
-      "id": 9
+      "id": 7
     },
     {
       "type": "table",
@@ -630,7 +583,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (resource) (midpoint_resource_up{job=\"$job\",instance=\"$instance\"})",
+          "expr": "max by (resource) (midpoint_resource_up{instance=\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -642,7 +595,7 @@
         },
         {
           "refId": "B",
-          "expr": "max by (resource) (midpoint_resource_maintenance{job=\"$job\",instance=\"$instance\"})",
+          "expr": "max by (resource) (midpoint_resource_maintenance{instance=\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -654,7 +607,7 @@
         },
         {
           "refId": "C",
-          "expr": "max by (resource) (midpoint_resource_availability_change_timestamp_seconds{job=\"$job\",instance=\"$instance\"}) * 1000",
+          "expr": "max by (resource) (midpoint_resource_availability_change_timestamp_seconds{instance=\"$instance\"}) * 1000",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -666,7 +619,7 @@
         },
         {
           "refId": "D",
-          "expr": "sum by (resource) (midpoint_shadows{job=\"$job\",instance=\"$instance\",kind=\"account\"})",
+          "expr": "sum by (resource) (midpoint_shadows{instance=\"$instance\",kind=\"account\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -678,7 +631,7 @@
         },
         {
           "refId": "E",
-          "expr": "sum by (resource) (midpoint_shadows_by_situation{job=\"$job\",instance=\"$instance\",kind=\"account\",situation=\"linked\"})",
+          "expr": "sum by (resource) (midpoint_shadows_by_situation{instance=\"$instance\",kind=\"account\",situation=\"linked\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -690,7 +643,7 @@
         },
         {
           "refId": "F",
-          "expr": "sum by (resource) (midpoint_shadows_by_situation{job=\"$job\",instance=\"$instance\",kind=\"account\",situation=~\"unlinked|unmatched|disputed\"})",
+          "expr": "sum by (resource) (midpoint_shadows_by_situation{instance=\"$instance\",kind=\"account\",situation=~\"unlinked|unmatched|disputed\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -702,7 +655,7 @@
         },
         {
           "refId": "G",
-          "expr": "sum by (resource) (midpoint_shadows_dead{job=\"$job\",instance=\"$instance\",kind=\"account\"})",
+          "expr": "sum by (resource) (midpoint_shadows_dead{instance=\"$instance\",kind=\"account\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -714,7 +667,7 @@
         },
         {
           "refId": "H",
-          "expr": "sum by (resource) (midpoint_shadows{job=\"$job\",instance=\"$instance\",kind=\"entitlement\"})",
+          "expr": "sum by (resource) (midpoint_shadows{instance=\"$instance\",kind=\"entitlement\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -948,7 +901,7 @@
         "x": 0,
         "y": 5
       },
-      "id": 10
+      "id": 8
     },
     {
       "type": "state-timeline",
@@ -960,7 +913,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (resource) (midpoint_resource_up{job=\"$job\",instance=\"$instance\"})",
+          "expr": "max by (resource) (midpoint_resource_up{instance=\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1030,7 +983,7 @@
         "x": 16,
         "y": 5
       },
-      "id": 11
+      "id": 9
     },
     {
       "type": "row",
@@ -1043,7 +996,7 @@
         "x": 0,
         "y": 13
       },
-      "id": 12
+      "id": 10
     },
     {
       "type": "timeseries",
@@ -1055,7 +1008,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (situation) (midpoint_shadows_by_situation{job=\"$job\",instance=\"$instance\"})",
+          "expr": "sum by (situation) (midpoint_shadows_by_situation{instance=\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1108,7 +1061,7 @@
         "x": 0,
         "y": 14
       },
-      "id": 13
+      "id": 11
     },
     {
       "type": "timeseries",
@@ -1120,7 +1073,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (resource, kind, intent) (midpoint_shadows{job=\"$job\",instance=\"$instance\"})",
+          "expr": "sum by (resource, kind, intent) (midpoint_shadows{instance=\"$instance\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1176,7 +1129,7 @@
         "x": 8,
         "y": 14
       },
-      "id": 14
+      "id": 12
     },
     {
       "type": "timeseries",
@@ -1188,7 +1141,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (resource) (midpoint_shadows_by_situation{job=\"$job\",instance=\"$instance\",kind=\"account\",situation=~\"unlinked|unmatched|disputed\"})",
+          "expr": "sum by (resource) (midpoint_shadows_by_situation{instance=\"$instance\",kind=\"account\",situation=~\"unlinked|unmatched|disputed\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1241,7 +1194,7 @@
         "x": 18,
         "y": 14
       },
-      "id": 15
+      "id": 13
     },
     {
       "type": "row",
@@ -1254,7 +1207,7 @@
         "x": 0,
         "y": 22
       },
-      "id": 16
+      "id": 14
     },
     {
       "type": "timeseries",
@@ -1266,7 +1219,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_users{job=\"$job\",instance=\"$instance\"}",
+          "expr": "midpoint_users{instance=\"$instance\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1318,7 +1271,7 @@
         "x": 0,
         "y": 23
       },
-      "id": 17
+      "id": 15
     },
     {
       "type": "timeseries",
@@ -1330,7 +1283,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_objects{job=\"$job\",instance=\"$instance\",type!~\"users|cases|accessCertificationCampaigns\"}",
+          "expr": "midpoint_objects{instance=\"$instance\",type!~\"users|cases|accessCertificationCampaigns\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1385,7 +1338,7 @@
         "x": 8,
         "y": 23
       },
-      "id": 18
+      "id": 16
     },
     {
       "type": "timeseries",
@@ -1397,7 +1350,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "delta(midpoint_objects{job=\"$job\",instance=\"$instance\",type=\"users\"}[1d])",
+          "expr": "delta(midpoint_objects{instance=\"$instance\",type=\"users\"}[1d])",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1449,7 +1402,7 @@
         "x": 16,
         "y": 23
       },
-      "id": 19
+      "id": 17
     },
     {
       "type": "row",
@@ -1462,7 +1415,7 @@
         "x": 0,
         "y": 30
       },
-      "id": 20
+      "id": 18
     },
     {
       "type": "stat",
@@ -1474,7 +1427,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_cases_open{job=\"$job\",instance=\"$instance\"}",
+          "expr": "midpoint_cases_open{instance=\"$instance\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1525,7 +1478,7 @@
         "x": 0,
         "y": 31
       },
-      "id": 21
+      "id": 19
     },
     {
       "type": "stat",
@@ -1537,7 +1490,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_work_items_open{job=\"$job\",instance=\"$instance\"}",
+          "expr": "midpoint_work_items_open{instance=\"$instance\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1588,7 +1541,7 @@
         "x": 4,
         "y": 31
       },
-      "id": 22
+      "id": 20
     },
     {
       "type": "stat",
@@ -1600,7 +1553,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "time() - midpoint_work_item_oldest_open_timestamp_seconds{job=\"$job\",instance=\"$instance\"}",
+          "expr": "time() - midpoint_work_item_oldest_open_timestamp_seconds{instance=\"$instance\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1660,7 +1613,7 @@
         "x": 8,
         "y": 31
       },
-      "id": 23
+      "id": 21
     },
     {
       "type": "timeseries",
@@ -1672,7 +1625,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_cases_open{job=\"$job\",instance=\"$instance\"}",
+          "expr": "midpoint_cases_open{instance=\"$instance\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1684,7 +1637,7 @@
         },
         {
           "refId": "B",
-          "expr": "midpoint_work_items_open{job=\"$job\",instance=\"$instance\"}",
+          "expr": "midpoint_work_items_open{instance=\"$instance\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1736,7 +1689,7 @@
         "x": 12,
         "y": 31
       },
-      "id": 24
+      "id": 22
     },
     {
       "type": "timeseries",
@@ -1748,7 +1701,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "midpoint_certification_campaigns{job=\"$job\",instance=\"$instance\"}",
+          "expr": "midpoint_certification_campaigns{instance=\"$instance\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1800,7 +1753,7 @@
         "x": 18,
         "y": 31
       },
-      "id": 25
+      "id": 23
     }
   ]
 }
