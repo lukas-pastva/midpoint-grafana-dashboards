@@ -6,14 +6,48 @@ open source identity governance and administration platform by Evolveum. They re
 
 | Dashboard | Answers |
 |---|---|
+| **midPoint / All instances** | Which of our midPoints are up, which need attention, and how do they compare? One row per midPoint, then one line per midPoint in every chart. Click a midPoint to open the dashboards below for it. |
 | **midPoint / Golden signals** | Is midPoint serving its users, and how close is it to its limits? Latency, traffic, errors and saturation on one page. Start here. |
 | **midPoint / Identity governance** | What does midPoint manage? Users by status, resources and their availability, accounts by synchronization situation, accounts without an owner, open approvals and how long the oldest one waits, certification campaigns. |
 | **midPoint / Tasks** | Did reconciliation, import and live synchronization run, how did they end, how long did they take, which one is late? |
 | **midPoint / JVM and Tomcat** | Memory and garbage collection, CPU, threads, open files, disk, Tomcat's thread pool, connections and sessions. |
 | **midPoint / Exporter** | Is the monitoring itself healthy? Collectors, what the monitoring costs midPoint, whether midPoint accepts the exporter's login, the push queue. |
 
-Every dashboard has three variables: the data source, `job` and `instance` (the midPoint to look
-at), and links to the other four that keep the time range and the selection.
+The first one is about all midPoints, the other five about one. Every dashboard has the same
+filters and links to the other five that keep the time range and the selection.
+
+## Several midPoints
+
+One Prometheus can hold the metrics of many midPoints, some scraped, some pushing from behind a
+firewall. The dashboards tell them apart by labels and by nothing else:
+
+| Label | Meaning | Filter |
+|---|---|---|
+| `instance` | the name of a midPoint | **midPoint**: one on the dashboards about a single instance, any number on *All instances* |
+| `env` | environment: `prod`, `test`, ... | **Environment**, several values or all |
+| `country` | where the midPoint runs or whom it serves | **Country**, several values or all |
+| any other | a customer, a team, a data centre, ... | **Filters**: pick a label and a value, and Grafana adds it to every query of the dashboard |
+
+A midPoint without `env` or `country` is still shown while the filter says *All*. `job` is not
+used, so pulled and pushed midPoints sit side by side whatever their job is called. If one
+midPoint reaches Prometheus under two jobs, its numbers double: narrow it with **Filters**.
+
+The labels are set where the exporter is configured. With the
+[chart of midpoint-exporter](https://github.com/lukas-pastva/midpoint-exporter#several-midpoints):
+
+```yaml
+instances:
+  - name: prod-sk
+    instance: midpoint.example.sk
+    labels: {env: prod, country: sk}
+    ...
+```
+
+Without the chart they are `REMOTE_WRITE_LABELS=instance=...,env=...,country=...` for an
+exporter that pushes and static labels of the scrape job for one that is scraped.
+
+A fleet grouped by other labels than `env` and `country`: change `GROUPS` at the top of
+[`generate.py`](generate.py) and run it.
 
 ## The golden signals, for midPoint
 
@@ -61,6 +95,7 @@ are starting points; installations of midPoint differ by orders of magnitude.
 |---|---|---|
 | `MidpointDown` | critical | the health endpoint has not answered UP for 5 minutes |
 | `MidpointMetricsMissing` | warning | nothing has arrived from any exporter for 15 minutes |
+| `MidpointNotReporting` | warning | one midPoint delivered metrics within the last day and nothing for 15 minutes, while others still report |
 | `MidpointRestNotAnswering` | warning | midPoint is UP but a simple REST call fails |
 | `MidpointNodeDown` | critical | a node is recorded as not running |
 | `MidpointNodeNotCheckingIn` | warning | a node has not written its check-in time for 10 minutes |
@@ -83,9 +118,10 @@ are starting points; installations of midPoint differ by orders of magnitude.
 | `MidpointExporterCollectorFailing` | warning | midPoint is up and accepts the login, but one part of it cannot be read |
 | `MidpointExporterDroppingSamples` | warning | pushed samples were lost |
 
-When the exporter both is scraped and pushes into the same Prometheus, every series exists under
-two jobs and every alert fires twice. Run one of the two, or give the pushed series their own
-`job` and drop one of them in the alert routing.
+Every alert is per midPoint and carries its labels (`instance`, `env`, `country`, ...), so
+Alertmanager can route production differently from test. When one exporter both is scraped and
+pushes into the same Prometheus, every series exists twice and every alert fires twice: run one
+of the two.
 
 ## Changing them
 
@@ -96,6 +132,10 @@ it; it writes `dashboards/` and the copies inside the chart. A few rules it foll
 - One unit per panel; never two y-axes.
 - Green, yellow, orange and red mean good, warning, serious and critical, always next to a word,
   and are used for nothing else. Series get Grafana's own palette.
+- On *All instances* a midPoint keeps its colour in every panel and under every filter (the
+  palette is assigned by the name of the series, not by its position).
+- What is zero when all is well gets an axis with a small soft maximum, so that a flat zero does
+  not sit on an axis that runs to 100.
 - Rates use a fixed 5-minute window, because the exporter reads midPoint once a minute.
 
 ```bash
@@ -110,13 +150,16 @@ promtool test rules alerts/midpoint.rules.test.yml
 
 | Check | Result |
 |---|---|
-| Structure of the dashboards (`tools/check.py`) | 5 dashboards, 96 panels, 144 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint and the data source variable |
-| Every query, sent to Prometheus 3 holding metrics pushed by midpoint-exporter 0.1 from the public demo of midPoint 4.11.2 | 144 sent, none refused. Three return nothing, as they should on that data: the demo has no open work item, no late task and no failed item |
-| The alert rules: `promtool check rules`, and unit tests of seven scenarios (`alerts/midpoint.rules.test.yml`) | 24 rules valid, tests pass; loaded into the same Prometheus, every rule evaluates and none fires on the demo |
-| The Helm chart | `helm lint`; the rendered `PrometheusRule` passes the same check and unit tests, the ConfigMaps carry the same JSON as `dashboards/` |
+| Structure of the dashboards (`tools/check.py`) | 6 dashboards, 114 panels, 178 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *All instances*, the filtered ones) and the data source variable |
+| Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding two midPoints: the public demo of midPoint 4.11.2, pushed, and a second 4.11.2, scraped | 178 sent, none refused. Three return nothing, as they should on that data: no open work item, no late task, no failed item |
+| The dashboards in Grafana 13.4, looked at panel by panel with that data | All six render. Looking found what the query check could not: state timelines that were grey because Grafana ignores value mappings when the colour comes from thresholds, a tile that showed two values because `X or vector(0)` returns both, tables wider than their panel, titles cut off in narrow tiles, tasks with a five-second interval shown as a minute late. All fixed |
+| The filters on *All instances*: environment narrowed to one value, the link from a row to the dashboards of that midPoint | The tiles, the table and the charts follow the filter; the link opens the chosen dashboard for that midPoint |
+| The alert rules: `promtool check rules`, and unit tests of eight scenarios (`alerts/midpoint.rules.test.yml`) | 25 rules valid, tests pass; loaded by the Prometheus Operator from the chart's `PrometheusRule` |
+| The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the six dashboards into the folder, Prometheus loaded the rules |
 
-Not tested: how the panels look in Grafana. The queries are verified, the rendering of the panels
-is not yet.
+Not tested: more than two midPoints (ten lines in a chart read differently from two), a midPoint
+cluster of several nodes, Grafana older than 13, and the alerts firing on a real incident (the
+unit tests feed them made-up series).
 
 ## Licence
 

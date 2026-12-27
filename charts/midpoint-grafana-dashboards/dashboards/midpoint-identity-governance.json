@@ -773,7 +773,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 70
+                "value": 60
               }
             ]
           },
@@ -811,7 +811,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 105
+                "value": 100
               }
             ]
           },
@@ -824,6 +824,34 @@
               {
                 "id": "unit",
                 "value": "dateTimeFromNow"
+              },
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Accounts"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Linked"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
               }
             ]
           },
@@ -854,6 +882,10 @@
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 75
               }
             ]
           },
@@ -884,6 +916,22 @@
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 55
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Entitlements"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
               }
             ]
           }
@@ -899,7 +947,7 @@
       "description": "Status is what midPoint saw when it last used or tested the resource. Without owner: accounts midPoint found on the resource and could not link to a user (unlinked, unmatched, disputed).",
       "gridPos": {
         "h": 8,
-        "w": 16,
+        "w": 17,
         "x": 0,
         "y": 5
       },
@@ -973,8 +1021,8 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 8,
-        "x": 16,
+        "w": 7,
+        "x": 17,
         "y": 5
       },
       "id": 9

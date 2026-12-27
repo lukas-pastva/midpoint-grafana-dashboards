@@ -459,17 +459,17 @@ def identity_governance():
     board.row("Resources")
     accounts = lambda labels: "sum by (resource) (%s)" % m("midpoint_shadows_by_situation", 'kind="account",%s' % labels)
     board.add(table("Resources", [
-        ("Status", "max by (resource) (%s)" % m("midpoint_resource_up"), {"mappings": mapping({1: ("up", GOOD), 0: ("down", CRITICAL)}), "width": 70}),
-        ("Maintenance", "max by (resource) (%s)" % m("midpoint_resource_maintenance"), {"mappings": mapping({1: ("yes", WARNING), 0: ("–", "text")}), "width": 105}),
-        ("Status since", "max by (resource) (%s) * 1000" % m("midpoint_resource_availability_change_timestamp_seconds"), {"unit": "dateTimeFromNow"}),
-        ("Accounts", "sum by (resource) (%s)" % m("midpoint_shadows", 'kind="account"'), {}),
-        ("Linked", accounts('situation="linked"'), {}),
-        ("Without owner", accounts('situation=~"unlinked|unmatched|disputed"'), {"thresholds": steps(1, WARNING, base="text")}),
-        ("Dead", "sum by (resource) (%s)" % m("midpoint_shadows_dead", 'kind="account"'), {"thresholds": steps(1, WARNING, base="text")}),
-        ("Entitlements", "sum by (resource) (%s)" % m("midpoint_shadows", 'kind="entitlement"'), {}),
-    ], key="resource", compact=True, description="Status is what midPoint saw when it last used or tested the resource. Without owner: accounts midPoint found on the resource and could not link to a user (unlinked, unmatched, disputed)."), 16, 8)
+        ("Status", "max by (resource) (%s)" % m("midpoint_resource_up"), {"mappings": mapping({1: ("up", GOOD), 0: ("down", CRITICAL)}), "width": 60}),
+        ("Maintenance", "max by (resource) (%s)" % m("midpoint_resource_maintenance"), {"mappings": mapping({1: ("yes", WARNING), 0: ("–", "text")}), "width": 100}),
+        ("Status since", "max by (resource) (%s) * 1000" % m("midpoint_resource_availability_change_timestamp_seconds"), {"unit": "dateTimeFromNow", "width": 105}),
+        ("Accounts", "sum by (resource) (%s)" % m("midpoint_shadows", 'kind="account"'), {"width": 80}),
+        ("Linked", accounts('situation="linked"'), {"width": 65}),
+        ("Without owner", accounts('situation=~"unlinked|unmatched|disputed"'), {"thresholds": steps(1, WARNING, base="text"), "width": 75}),
+        ("Dead", "sum by (resource) (%s)" % m("midpoint_shadows_dead", 'kind="account"'), {"thresholds": steps(1, WARNING, base="text"), "width": 55}),
+        ("Entitlements", "sum by (resource) (%s)" % m("midpoint_shadows", 'kind="entitlement"'), {"width": 100}),
+    ], key="resource", compact=True, description="Status is what midPoint saw when it last used or tested the resource. Without owner: accounts midPoint found on the resource and could not link to a user (unlinked, unmatched, disputed)."), 17, 8)
     board.add(timeline("Availability of resources", [("max by (resource) (%s)" % m("midpoint_resource_up"), "{{resource}}")], UP_STATES,
-                       description="Last known availability status over time."), 8, 8)
+                       description="Last known availability status over time."), 7, 8)
 
     board.row("Accounts and entitlements")
     board.add(timeseries("Shadows by synchronization situation", [("sum by (situation) (%s)" % m("midpoint_shadows_by_situation"), "{{situation}}")],
@@ -517,14 +517,14 @@ def tasks():
     board.add(table("Tasks", [
         ("State", TASK_STATE, {"mappings": mapping(TASK_STATES), "width": 95}),
         ("Last result", TASK_RESULT, {"mappings": mapping(TASK_RESULTS), "width": 105}),
-        ("Last run finished", "max by (task) (%s) * 1000" % m("midpoint_task_last_run_finish_timestamp_seconds"), {"unit": "dateTimeFromNow"}),
-        ("Took", "max by (task) (%s)" % m("midpoint_task_last_run_duration_seconds"), {"unit": "s", "decimals": 1}),
-        ("Every", "max by (task) (%s > 0)" % m("midpoint_task_schedule_interval_seconds"), {"unit": "dtdurations"}),
-        ("Late by", late, {"unit": "dtdurations", "thresholds": steps(1, WARNING, base="text")}),
-        ("Progress", "max by (task) (%s)" % m("midpoint_task_progress"), {}),
-        ("Items ok", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="success"'), {}),
-        ("Items failed", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="failure"'), {"thresholds": steps(1, CRITICAL, base="text")}),
-        ("Items skipped", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="skip"'), {}),
+        ("Last run finished", "max by (task) (%s) * 1000" % m("midpoint_task_last_run_finish_timestamp_seconds"), {"unit": "dateTimeFromNow", "width": 110}),
+        ("Took", "max by (task) (%s)" % m("midpoint_task_last_run_duration_seconds"), {"unit": "s", "decimals": 1, "width": 90}),
+        ("Every", "max by (task) (%s > 0)" % m("midpoint_task_schedule_interval_seconds"), {"unit": "dtdurations", "width": 95}),
+        ("Late by", late, {"unit": "dtdurations", "thresholds": steps(1, WARNING, base="text"), "width": 90}),
+        ("Progress", "max by (task) (%s)" % m("midpoint_task_progress"), {"width": 80}),
+        ("Items ok", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="success"'), {"width": 70}),
+        ("Items failed", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="failure"'), {"thresholds": steps(1, CRITICAL, base="text"), "width": 70}),
+        ("Items skipped", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="skip"'), {"width": 75}),
     ], key="task", compact=True, description="Open root tasks. Late by: for a task that has an interval and is ready to run, how much longer than one interval ago its last run finished when the exporter last looked. Item counts are those of the current or last run."), 24, 10)
 
     board.row("History")
