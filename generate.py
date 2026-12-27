@@ -113,16 +113,18 @@ def stat(title, queries, unit="short", description="", thresholds=None, mappings
 
 
 def timeseries(title, queries, unit="short", description="", stack=False, minimum=0, maximum=None, decimals=None,
-               legend="list", fill=8, overrides=None, thresholds=None, soft_max=None):
+               legend="list", fill=8, overrides=None, thresholds=None, soft_max=None, soft_min=None, by_name=False):
     """A trend. One unit per panel: two measures of different scale get two panels.
 
     soft_max: the top of the axis while the values stay below it. For what is zero when all is
     well: without it Grafana draws a flat zero on an axis that runs to 100.
+    by_name: a series keeps its colour whichever other series are drawn. For panels that compare
+    midPoints: an instance has the same colour in every panel and under every filter.
     """
     custom = {"drawStyle": "line", "lineWidth": 1, "fillOpacity": 30 if stack else fill, "showPoints": "never",
               "spanNulls": False, "lineInterpolation": "linear", "axisPlacement": "auto",
               "stacking": {"mode": "normal" if stack else "none", "group": "A"}}
-    defaults = {"unit": unit, "custom": custom, "color": {"mode": "palette-classic"}}
+    defaults = {"unit": unit, "custom": custom, "color": {"mode": "palette-classic-by-name" if by_name else "palette-classic"}}
     if minimum is not None:
         defaults["min"] = minimum
     if maximum is not None:
@@ -134,6 +136,8 @@ def timeseries(title, queries, unit="short", description="", stack=False, minimu
         custom["thresholdsStyle"] = {"mode": "dashed"}
     if soft_max is not None:
         custom["axisSoftMax"] = soft_max
+    if soft_min is not None:
+        custom["axisSoftMin"] = soft_min
     calcs = ["lastNotNull", "max"] if legend == "table" else []
     return panel("timeseries", title, description, queries,
                  fieldConfig={"defaults": defaults, "overrides": overrides or []},
@@ -363,6 +367,10 @@ TASK_STATE = " or ".join("(max by (task) (%s) * %d)" % (m("midpoint_task_executi
                          for state, code in [("running", 1), ("runnable", 2), ("waiting", 3), ("suspended", 4), ("closed", 5)])
 TASK_STATES = {1: ("running", "text"), 2: ("runnable", "text"), 3: ("waiting", "text"),
                4: ("suspended", WARNING), 5: ("closed", NEUTRAL)}
+# The same states as fills of a timeline. running, runnable and waiting are neither good nor bad,
+# so they get hues of their own and not the status colours.
+TASK_STATE_FILLS = {1: ("running", "#5794f2"), 2: ("runnable", "#8ab8ff"), 3: ("waiting", "#b877d9"),
+                    4: ("suspended", WARNING), 5: ("closed", NEUTRAL)}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -405,7 +413,7 @@ def golden_signals():
                          description="Bytes of request and response bodies per second."), 8, 7)
     board.add(timeseries("User sessions", [(m("midpoint_tomcat_sessions_active_current_sessions"), "active"),
                                            ("%s * 60" % rate("midpoint_tomcat_sessions_created_sessions_total"), "new per minute")],
-                         description="GUI sessions. REST requests authenticate each time and open no session."), 8, 7)
+                         soft_max=5, description="GUI sessions. REST requests authenticate each time and open no session."), 8, 7)
 
     board.row("Errors")
     for title, expr, description, width in [
@@ -451,15 +459,15 @@ def identity_governance():
     board.row("Resources")
     accounts = lambda labels: "sum by (resource) (%s)" % m("midpoint_shadows_by_situation", 'kind="account",%s' % labels)
     board.add(table("Resources", [
-        ("Status", "max by (resource) (%s)" % m("midpoint_resource_up"), {"mappings": mapping({1: ("up", GOOD), 0: ("down", CRITICAL)}), "width": 90}),
-        ("Maintenance", "max by (resource) (%s)" % m("midpoint_resource_maintenance"), {"mappings": mapping({1: ("yes", WARNING), 0: ("–", "text")}), "width": 110}),
+        ("Status", "max by (resource) (%s)" % m("midpoint_resource_up"), {"mappings": mapping({1: ("up", GOOD), 0: ("down", CRITICAL)}), "width": 70}),
+        ("Maintenance", "max by (resource) (%s)" % m("midpoint_resource_maintenance"), {"mappings": mapping({1: ("yes", WARNING), 0: ("–", "text")}), "width": 105}),
         ("Status since", "max by (resource) (%s) * 1000" % m("midpoint_resource_availability_change_timestamp_seconds"), {"unit": "dateTimeFromNow"}),
         ("Accounts", "sum by (resource) (%s)" % m("midpoint_shadows", 'kind="account"'), {}),
         ("Linked", accounts('situation="linked"'), {}),
         ("Without owner", accounts('situation=~"unlinked|unmatched|disputed"'), {"thresholds": steps(1, WARNING, base="text")}),
         ("Dead", "sum by (resource) (%s)" % m("midpoint_shadows_dead", 'kind="account"'), {"thresholds": steps(1, WARNING, base="text")}),
         ("Entitlements", "sum by (resource) (%s)" % m("midpoint_shadows", 'kind="entitlement"'), {}),
-    ], key="resource", description="Status is what midPoint saw when it last used or tested the resource. Without owner: accounts midPoint found on the resource and could not link to a user (unlinked, unmatched, disputed)."), 16, 8)
+    ], key="resource", compact=True, description="Status is what midPoint saw when it last used or tested the resource. Without owner: accounts midPoint found on the resource and could not link to a user (unlinked, unmatched, disputed)."), 16, 8)
     board.add(timeline("Availability of resources", [("max by (resource) (%s)" % m("midpoint_resource_up"), "{{resource}}")], UP_STATES,
                        description="Last known availability status over time."), 8, 8)
 
@@ -469,22 +477,22 @@ def identity_governance():
     board.add(timeseries("Shadows by resource and object type", [("sum by (resource, kind, intent) (%s)" % m("midpoint_shadows"), "{{resource}}: {{kind}}/{{intent}}")],
                          legend="table", fill=0, description="A sudden drop is a mass deletion, a sudden rise an import or a new source of accounts."), 10, 8)
     board.add(timeseries("Accounts without owner", [("sum by (resource) (%s)" % m("midpoint_shadows_by_situation", 'kind="account",situation=~"unlinked|unmatched|disputed"'), "{{resource}}")],
-                         fill=0, description="Orphaned accounts per resource: a governance finding when the number stays above zero."), 6, 8)
+                         fill=0, soft_max=5, decimals=0, description="Orphaned accounts per resource: a governance finding when the number stays above zero."), 6, 8)
 
     board.row("Identities")
     board.add(timeseries("Users by status", [(m("midpoint_users"), "{{status}}")], stack=True), 8, 7)
     board.add(timeseries("Objects by type", [(m("midpoint_objects", 'type!~"users|cases|accessCertificationCampaigns"'), "{{type}}")], fill=0, legend="table"), 8, 7)
     board.add(timeseries("Users joining and leaving per day", [("delta(%s[1d])" % m("midpoint_objects", 'type="users"'), "change in a day")],
-                         minimum=None, description="Change of the number of users over the last 24 hours."), 8, 7)
+                         minimum=None, soft_min=-5, soft_max=5, decimals=0, description="Change of the number of users over the last 24 hours."), 8, 7)
 
     board.row("Approvals and certification")
     board.add(stat("Open cases", m("midpoint_cases_open"), description="Approvals, manual provisioning and correlation cases that are not closed."), 4, 4)
     board.add(stat("Open work items", m("midpoint_work_items_open"), description="Decisions somebody still has to make."), 4, 4)
-    board.add(stat("Oldest work item waits", "time() - %s" % m("midpoint_work_item_oldest_open_timestamp_seconds"), unit="dtdurations", decimals=0,
+    board.add(stat("Longest wait", "time() - %s" % m("midpoint_work_item_oldest_open_timestamp_seconds"), unit="dtdurations", decimals=0,
                    no_value="nothing waits", thresholds=steps(3 * 86400, WARNING, 7 * 86400, SERIOUS, base="text"),
                    description="How long the oldest open work item has been waiting for a decision."), 4, 4)
-    board.add(timeseries("Open cases and work items", [(m("midpoint_cases_open"), "cases"), (m("midpoint_work_items_open"), "work items")], fill=0), 6, 8)
-    board.add(timeseries("Certification campaigns by state", [(m("midpoint_certification_campaigns"), "{{state}}")], stack=True), 6, 8)
+    board.add(timeseries("Open cases and work items", [(m("midpoint_cases_open"), "cases"), (m("midpoint_work_items_open"), "work items")], fill=0, soft_max=5, decimals=0), 6, 8)
+    board.add(timeseries("Certification campaigns by state", [(m("midpoint_certification_campaigns"), "{{state}}")], stack=True, soft_max=5, decimals=0), 6, 8)
     return board
 
 
@@ -500,25 +508,29 @@ def tasks():
                    description="Whether the task scheduler runs on every node. A stopped scheduler runs no tasks."), 4, 4)
 
     board.row("Open tasks")
-    late = ("(time() - max by (task) (%s)) - max by (task) (%s > 0)" %
-            (m("midpoint_task_last_run_finish_timestamp_seconds"), m("midpoint_task_schedule_interval_seconds")))
+    # Measured at the moment the exporter read the tasks, not now: otherwise a task that runs every
+    # five seconds looks a minute late between two readings. Only for tasks that wait for their turn.
+    read_at = "scalar(max(%s))" % m("midpoint_exporter_collector_last_success_timestamp_seconds", 'collector="tasks"')
+    late = ("((%s - max by (task) (%s)) - max by (task) (%s > 0) > 0) and on (task) (max by (task) (%s) == 1)" %
+            (read_at, m("midpoint_task_last_run_finish_timestamp_seconds"), m("midpoint_task_schedule_interval_seconds"),
+             m("midpoint_task_execution_state", 'state="runnable"')))
     board.add(table("Tasks", [
-        ("State", TASK_STATE, {"mappings": mapping(TASK_STATES), "width": 110}),
-        ("Last result", TASK_RESULT, {"mappings": mapping(TASK_RESULTS), "width": 120}),
+        ("State", TASK_STATE, {"mappings": mapping(TASK_STATES), "width": 95}),
+        ("Last result", TASK_RESULT, {"mappings": mapping(TASK_RESULTS), "width": 105}),
         ("Last run finished", "max by (task) (%s) * 1000" % m("midpoint_task_last_run_finish_timestamp_seconds"), {"unit": "dateTimeFromNow"}),
         ("Took", "max by (task) (%s)" % m("midpoint_task_last_run_duration_seconds"), {"unit": "s", "decimals": 1}),
         ("Every", "max by (task) (%s > 0)" % m("midpoint_task_schedule_interval_seconds"), {"unit": "dtdurations"}),
-        ("Late by", "(%s) > 0" % late, {"unit": "dtdurations", "thresholds": steps(1, WARNING, base="text")}),
+        ("Late by", late, {"unit": "dtdurations", "thresholds": steps(1, WARNING, base="text")}),
         ("Progress", "max by (task) (%s)" % m("midpoint_task_progress"), {}),
         ("Items ok", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="success"'), {}),
         ("Items failed", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="failure"'), {"thresholds": steps(1, CRITICAL, base="text")}),
         ("Items skipped", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="skip"'), {}),
-    ], key="task", description="Open root tasks. Late by: for a task with an interval, how much longer than one interval ago its last run finished. Item counts are those of the current or last run."), 24, 10)
+    ], key="task", compact=True, description="Open root tasks. Late by: for a task that has an interval and is ready to run, how much longer than one interval ago its last run finished when the exporter last looked. Item counts are those of the current or last run."), 24, 10)
 
     board.row("History")
     board.add(timeline("Result of the last run", [(TASK_RESULT, "{{task}}")], TASK_RESULTS,
                        description="For every task, how its last run ended, over time."), 12, 9)
-    board.add(timeline("Execution state", [(TASK_STATE, "{{task}}")], TASK_STATES), 12, 9)
+    board.add(timeline("Execution state", [(TASK_STATE, "{{task}}")], TASK_STATE_FILLS), 12, 9)
     board.add(timeseries("Duration of the last run", [("max by (task) (%s)" % m("midpoint_task_last_run_duration_seconds"), "{{task}}")],
                          unit="s", legend="table", fill=0, description="A run that takes longer every day will one day not fit into its interval."), 12, 8)
     board.add(timeseries("Failed items", [("max by (task) (%s) > 0" % m("midpoint_task_items", 'outcome="failure"'), "{{task}}")], legend="table", fill=0,
@@ -574,7 +586,7 @@ def jvm():
                                          (m("midpoint_tomcat_connections_keepalive_current_connections"), "keep-alive")], fill=0), 8, 7)
     board.add(timeseries("Sessions", [(m("midpoint_tomcat_sessions_active_current_sessions"), "active"),
                                       ("%s * 3600" % rate("midpoint_tomcat_sessions_expired_sessions_total"), "expired per hour"),
-                                      ("%s * 3600" % rate("midpoint_tomcat_sessions_rejected_sessions_total"), "rejected per hour")], fill=0), 8, 7)
+                                      ("%s * 3600" % rate("midpoint_tomcat_sessions_rejected_sessions_total"), "rejected per hour")], fill=0, soft_max=5), 8, 7)
 
     board.row("Disk and classes")
     board.add(timeseries("Disk", [(m("midpoint_disk_free_bytes"), "free"), (m("midpoint_disk_total_bytes"), "total")], unit="bytes", fill=0,
@@ -674,7 +686,7 @@ def all_instances():
                        description="Health of each midPoint over time. A gap means its exporter delivered nothing."), 24, 5)
 
     compare = lambda title, expr, description="", **options: timeseries(
-        title, [(expr, line)], description=description, legend="table", fill=0, **options)
+        title, [(expr, line)], description=description, legend="table", fill=0, by_name=True, **options)
 
     board.row("Latency")
     board.add(compare("Average response time", each(LATENCY), unit="s",
@@ -685,7 +697,7 @@ def all_instances():
     board.row("Traffic")
     board.add(compare("Requests per second", each(REQUESTS, "sum"), unit="reqps",
                       description="HTTP requests served by Tomcat, GUI and REST together, the exporter's own included."), 12, 8)
-    board.add(compare("User sessions", each(m("midpoint_tomcat_sessions_active_current_sessions")),
+    board.add(compare("User sessions", each(m("midpoint_tomcat_sessions_active_current_sessions")), soft_max=5, decimals=0,
                       description="Active GUI sessions."), 12, 8)
 
     board.row("Errors")
@@ -708,7 +720,7 @@ def all_instances():
     board.add(compare("Users", each(m("midpoint_objects", 'type="users"'))), 8, 8)
     board.add(compare("Accounts on resources", each(m("midpoint_shadows", 'kind="account"'), "sum"),
                       description="Account shadows over all resources of a midPoint."), 8, 8)
-    board.add(compare("Open work items", each(m("midpoint_work_items_open")),
+    board.add(compare("Open work items", each(m("midpoint_work_items_open")), soft_max=5, decimals=0,
                       description="Decisions somebody still has to make."), 8, 8)
 
     board.row("Monitoring")

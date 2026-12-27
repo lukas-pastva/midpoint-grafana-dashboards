@@ -1408,7 +1408,7 @@
             }
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0
         },
@@ -1476,7 +1476,7 @@
             }
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0
         },
@@ -1557,7 +1557,7 @@
             }
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0
         },
@@ -1622,12 +1622,14 @@
             "stacking": {
               "mode": "none",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 5
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
@@ -1710,7 +1712,7 @@
             "axisSoftMax": 0.1
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0,
           "thresholds": {
@@ -1796,7 +1798,7 @@
             "axisSoftMax": 4
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0,
           "decimals": 0
@@ -1866,7 +1868,7 @@
             "axisSoftMax": 4
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0,
           "decimals": 0
@@ -1951,7 +1953,7 @@
             }
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0,
           "max": 1,
@@ -2032,7 +2034,7 @@
             }
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0,
           "max": 1
@@ -2100,7 +2102,7 @@
             }
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0,
           "max": 1
@@ -2181,7 +2183,7 @@
             }
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0
         },
@@ -2249,7 +2251,7 @@
             }
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0
         },
@@ -2314,12 +2316,14 @@
             "stacking": {
               "mode": "none",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 5
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
@@ -2399,7 +2403,7 @@
             "axisSoftMax": 6
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0,
           "decimals": 0
@@ -2468,7 +2472,7 @@
             }
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "min": 0
         },

@@ -1682,7 +1682,8 @@
             "stacking": {
               "mode": "none",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 5
           },
           "color": {
             "mode": "palette-classic"

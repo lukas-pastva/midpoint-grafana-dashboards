@@ -720,7 +720,9 @@
             "cellOptions": {
               "type": "auto"
             },
-            "filterable": true
+            "filterable": false,
+            "minWidth": 50,
+            "wrapHeaderText": true
           },
           "noValue": "–",
           "color": {
@@ -771,7 +773,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 90
+                "value": 70
               }
             ]
           },
@@ -809,7 +811,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 110
+                "value": 105
               }
             ]
           },
@@ -1159,12 +1161,14 @@
             "stacking": {
               "mode": "none",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 5
           },
           "color": {
             "mode": "palette-classic"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
@@ -1368,11 +1372,14 @@
             "stacking": {
               "mode": "none",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 5,
+            "axisSoftMin": -5
           },
           "color": {
             "mode": "palette-classic"
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       },
@@ -1537,7 +1544,7 @@
     },
     {
       "type": "stat",
-      "title": "Oldest work item waits",
+      "title": "Longest wait",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1654,12 +1661,14 @@
             "stacking": {
               "mode": "none",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 5
           },
           "color": {
             "mode": "palette-classic"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
@@ -1718,12 +1727,14 @@
             "stacking": {
               "mode": "normal",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 5
           },
           "color": {
             "mode": "palette-classic"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },

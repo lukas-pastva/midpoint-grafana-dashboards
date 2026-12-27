@@ -566,7 +566,7 @@
         },
         {
           "refId": "F",
-          "expr": "((time() - max by (task) (midpoint_task_last_run_finish_timestamp_seconds{instance=\"$instance\"})) - max by (task) (midpoint_task_schedule_interval_seconds{instance=\"$instance\"} > 0)) > 0",
+          "expr": "((scalar(max(midpoint_exporter_collector_last_success_timestamp_seconds{instance=\"$instance\",collector=\"tasks\"})) - max by (task) (midpoint_task_last_run_finish_timestamp_seconds{instance=\"$instance\"})) - max by (task) (midpoint_task_schedule_interval_seconds{instance=\"$instance\"} > 0) > 0) and on (task) (max by (task) (midpoint_task_execution_state{instance=\"$instance\",state=\"runnable\"}) == 1)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -671,7 +671,9 @@
             "cellOptions": {
               "type": "auto"
             },
-            "filterable": true
+            "filterable": false,
+            "minWidth": 50,
+            "wrapHeaderText": true
           },
           "noValue": "–",
           "color": {
@@ -737,7 +739,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 110
+                "value": 95
               }
             ]
           },
@@ -795,7 +797,7 @@
               },
               {
                 "id": "custom.width",
-                "value": 120
+                "value": 105
               }
             ]
           },
@@ -912,7 +914,7 @@
           "show": false
         }
       },
-      "description": "Open root tasks. Late by: for a task with an interval, how much longer than one interval ago its last run finished. Item counts are those of the current or last run.",
+      "description": "Open root tasks. Late by: for a task that has an interval and is ready to run, how much longer than one interval ago its last run finished when the exporter last looked. Item counts are those of the current or last run.",
       "gridPos": {
         "h": 10,
         "w": 24,
@@ -1061,17 +1063,17 @@
               "options": {
                 "1": {
                   "text": "running",
-                  "color": "text",
+                  "color": "#5794f2",
                   "index": 0
                 },
                 "2": {
                   "text": "runnable",
-                  "color": "text",
+                  "color": "#8ab8ff",
                   "index": 1
                 },
                 "3": {
                   "text": "waiting",
-                  "color": "text",
+                  "color": "#b877d9",
                   "index": 2
                 },
                 "4": {
