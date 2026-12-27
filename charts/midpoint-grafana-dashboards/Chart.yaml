@@ -2,8 +2,8 @@ apiVersion: v2
 name: midpoint-grafana-dashboards
 description: Grafana dashboards and Prometheus alert rules for midPoint, on the metrics of midpoint-exporter.
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.2.1
+appVersion: "0.2.1"
 home: https://github.com/lukas-pastva/midpoint-grafana-dashboards
 sources:
   - https://github.com/lukas-pastva/midpoint-grafana-dashboards

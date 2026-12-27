@@ -1102,12 +1102,14 @@
             "stacking": {
               "mode": "none",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 5
           },
           "color": {
             "mode": "palette-classic"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
@@ -1133,7 +1135,7 @@
     },
     {
       "type": "stat",
-      "title": "Samples dropped",
+      "title": "Dropped",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

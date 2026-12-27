@@ -402,7 +402,7 @@ def golden_signals():
                          description="How long the exporter waited for the health endpoint and for a small REST call (who am I). Measured once per round, from where the exporter runs."), 10, 8)
     board.add(stat("Slowest request", m("midpoint_tomcat_global_request_max_seconds"), unit="s", decimals=1,
                    description="The longest request Tomcat has served since midPoint started. It never goes down until a restart."), 4, 4)
-    board.add(stat("GC pause", m("midpoint_jvm_gc_pause_seconds_max"), unit="s", decimals=3,
+    board.add(stat("GC pause", m("midpoint_jvm_gc_pause_seconds_max"), unit="s",
                    thresholds=steps(1, WARNING, 5, CRITICAL, base="text"),
                    description="Longest recent stop-the-world pause of the garbage collector. Every request waits through it."), 4, 4, under=True)
 
@@ -625,8 +625,8 @@ def exporter():
     board.add(timeseries("Push requests", [("sum by (result) (%s) * 60" % rate("midpoint_exporter_remote_write_requests_total"), "{{result}} per minute")], fill=0,
                          description="success, retry (receiver unreachable or busy) and rejected (receiver refused the data)."), 7, 7)
     board.add(timeseries("Samples pushed per second", [(rate("midpoint_exporter_remote_write_samples_total"), "samples")], fill=0), 7, 7)
-    board.add(timeseries("Queue", [(m("midpoint_exporter_remote_write_queue_length"), "rounds waiting")], fill=0), 6, 7)
-    board.add(stat("Samples dropped", "sum(increase(%s[1d]))" % m("midpoint_exporter_remote_write_dropped_samples_total"), thresholds=COUNT_OF_PROBLEMS, no_value="pull only", decimals=0,
+    board.add(timeseries("Queue", [(m("midpoint_exporter_remote_write_queue_length"), "rounds waiting")], fill=0, soft_max=5, decimals=0), 6, 7)
+    board.add(stat("Dropped", "sum(increase(%s[1d]))" % m("midpoint_exporter_remote_write_dropped_samples_total"), thresholds=COUNT_OF_PROBLEMS, no_value="pull only", decimals=0,
                    description="Samples lost in the last day: the queue was full or the receiver refused them."), 4, 7)
     return board
 
