@@ -123,6 +123,31 @@ Alertmanager can route production differently from test. When one exporter both 
 pushes into the same Prometheus, every series exists twice and every alert fires twice: run one
 of the two.
 
+A routing that has been run with these rules: one notification per midPoint, `warning` and
+`critical` to e-mail, `critical` also to SMS except for the demo environment and only in working
+hours, `info` nowhere.
+
+```yaml
+time_intervals:
+  - name: sms-hours
+    time_intervals:
+      - times: [{start_time: "08:00", end_time: "18:00"}]
+        location: Europe/Bratislava
+route:
+  receiver: "null"
+  routes:
+    - matchers: ['alertname =~ "Midpoint.*"']
+      group_by: [instance]
+      routes:
+        - receiver: sms                       # a night alert that still fires at 08:00 is sent then
+          matchers: ['severity = "critical"', 'env != "demo"']
+          active_time_intervals: [sms-hours]
+          repeat_interval: 24h
+          continue: true                      # ... and it goes to e-mail as well, at once
+        - receiver: mail
+          matchers: ['severity =~ "critical|warning"']
+```
+
 ## Changing them
 
 The JSON is generated. Edit [`generate.py`](generate.py) (Python 3, standard library only) and run
