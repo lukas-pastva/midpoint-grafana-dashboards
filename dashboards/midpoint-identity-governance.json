@@ -949,16 +949,8 @@
             }
           ],
           "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#8e8e8e",
-                "value": null
-              }
-            ]
+            "mode": "fixed",
+            "fixedColor": "#8e8e8e"
           }
         },
         "overrides": []

@@ -383,7 +383,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(rate(midpoint_tomcat_global_error_total{instance=\"$instance\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{instance=\"$instance\"}[5m]) > 0)) or vector(0)",
+          "expr": "max(rate(midpoint_tomcat_global_error_total{instance=\"$instance\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{instance=\"$instance\"}[5m]) > 0)) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -854,7 +854,7 @@
     },
     {
       "type": "stat",
-      "title": "Longest GC pause",
+      "title": "GC pause",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1542,7 +1542,8 @@
             },
             "thresholdsStyle": {
               "mode": "dashed"
-            }
+            },
+            "axisSoftMax": 0.1
           },
           "color": {
             "mode": "palette-classic"
@@ -1623,7 +1624,8 @@
             "stacking": {
               "mode": "none",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 1
           },
           "color": {
             "mode": "palette-classic"
