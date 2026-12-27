@@ -1,0 +1,25 @@
+dashboards:
+  # One ConfigMap per dashboard, for the dashboard sidecar of the Grafana chart
+  # (kube-prometheus-stack has it switched on).
+  enabled: true
+  # The label the sidecar selects ConfigMaps by (sidecar.dashboards.label / labelValue).
+  label: grafana_dashboard
+  labelValue: "1"
+  # Grafana folder for the dashboards, passed to the sidecar as an annotation. It needs
+  # sidecar.dashboards.folderAnnotation (the name below) and
+  # sidecar.dashboards.provider.foldersFromFilesStructure: true in the Grafana chart;
+  # without them the dashboards land in the default folder. Empty: no annotation.
+  folder: midPoint
+  folderAnnotation: grafana_folder
+  labels: {}
+  annotations: {}
+
+rules:
+  # A PrometheusRule with the alerts. Needs the Prometheus Operator.
+  enabled: true
+  # Labels your Prometheus selects rules by, for example `release: kube-prometheus-stack`.
+  labels: {}
+  # Alerts to leave out, by name, for example [MidpointRestarted, MidpointTaskPartialError].
+  disabled: []
+  # Labels added to every alert, for example to route them: `team: identity`.
+  additionalLabels: {}

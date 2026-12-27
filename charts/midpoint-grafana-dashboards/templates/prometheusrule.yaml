@@ -1,0 +1,33 @@
+{{- if .Values.rules.enabled }}
+{{- $file := .Files.Get "rules/midpoint.rules.yml" | fromYaml }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "midpoint-grafana-dashboards.fullname" . }}
+  labels:
+    {{- include "midpoint-grafana-dashboards.labels" . | nindent 4 }}
+    {{- with .Values.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    {{- range $group := $file.groups }}
+    - name: {{ $group.name }}
+      rules:
+        {{- range $rule := $group.rules }}
+        {{- if not (has $rule.alert $.Values.rules.disabled) }}
+        - alert: {{ $rule.alert }}
+          expr: {{ $rule.expr | trim | toJson }}
+          {{- with (get $rule "for") }}
+          for: {{ . }}
+          {{- end }}
+          labels:
+            {{- toYaml (merge (dict) $rule.labels $.Values.rules.additionalLabels) | nindent 12 }}
+          annotations:
+            {{- range $name, $value := $rule.annotations }}
+            {{ $name }}: {{ $value | toJson }}
+            {{- end }}
+        {{- end }}
+        {{- end }}
+    {{- end }}
+{{- end }}

@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Checks the generated dashboards.
+
+    python3 tools/check.py
+        structure only: valid JSON, unique ids, panels inside the grid and not overlapping,
+        every panel has a query, every query selects the chosen midPoint
+
+    python3 tools/check.py --prometheus http://localhost:9090 [--job midpoint] [--instance HOST]
+        also sends every query to a Prometheus that holds metrics of midpoint-exporter and
+        reports the queries Prometheus refuses and those that return nothing
+
+Exit code 1 when a structural check fails or Prometheus refuses a query. A query that returns
+nothing is reported but is not a failure: an instance without open work items has no oldest one.
+"""
+import argparse
+import json
+import pathlib
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def problems_of(path, board):
+    found, seen, placed = [], set(), []
+    for made in board["panels"]:
+        where = "%s: panel %r" % (path.name, made.get("title") or made["type"])
+        if made["id"] in seen:
+            found.append(where + ": duplicate id")
+        seen.add(made["id"])
+        grid = made["gridPos"]
+        if grid["x"] < 0 or grid["x"] + grid["w"] > 24:
+            found.append(where + ": outside the 24 columns")
+        for other_where, other in placed:
+            if (grid["x"] < other["x"] + other["w"] and other["x"] < grid["x"] + grid["w"]
+                    and grid["y"] < other["y"] + other["h"] and other["y"] < grid["y"] + grid["h"]):
+                found.append("%s overlaps %s" % (where, other_where))
+        placed.append((where, grid))
+        if made["type"] in ("row", "text"):
+            continue
+        if not made.get("targets"):
+            found.append(where + ": no query")
+        for query in made.get("targets", []):
+            if 'job="$job",instance="$instance"' not in query["expr"]:
+                found.append(where + ": a query does not select the chosen midPoint")
+            if query["datasource"]["uid"] != "${datasource}":
+                found.append(where + ": a query does not use the data source variable")
+    return found
+
+
+def ask(prometheus, expr):
+    url = prometheus.rstrip("/") + "/api/v1/query?" + urllib.parse.urlencode({"query": expr})
+    try:
+        with urllib.request.urlopen(url, timeout=30) as answer:
+            body = json.load(answer)
+    except urllib.error.HTTPError as error:
+        try:
+            return None, json.load(error).get("error", str(error))
+        except ValueError:
+            return None, str(error)
+    return len(body["data"]["result"]), None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--prometheus", help="base URL of a Prometheus with metrics of midpoint-exporter")
+    parser.add_argument("--job", help="value of the job variable; default: the first job that has midpoint_up")
+    parser.add_argument("--instance", help="value of the instance variable; default: the first instance of that job")
+    arguments = parser.parse_args()
+
+    boards = {}
+    for path in sorted((ROOT / "dashboards").glob("*.json")):
+        boards[path] = json.loads(path.read_text(encoding="utf-8"))
+    failed = []
+    uids = [board["uid"] for board in boards.values()]
+    if len(set(uids)) != len(uids):
+        failed.append("two dashboards share a uid")
+    for path, board in boards.items():
+        failed += problems_of(path, board)
+        if path.stem != board["uid"]:
+            failed.append("%s: the file name is not the uid" % path.name)
+    panels = sum(1 for board in boards.values() for made in board["panels"] if made["type"] not in ("row", "text"))
+    queries = sum(len(made.get("targets", [])) for board in boards.values() for made in board["panels"])
+    print("%d dashboards, %d panels, %d queries; structure: %s" % (len(boards), panels, queries, "FAILED" if failed else "ok"))
+
+    if arguments.prometheus:
+        job, instance = arguments.job, arguments.instance
+        if not job or not instance:
+            url = arguments.prometheus.rstrip("/") + "/api/v1/query?" + urllib.parse.urlencode({"query": "midpoint_up"})
+            with urllib.request.urlopen(url, timeout=30) as answer:
+                series = [result["metric"] for result in json.load(answer)["data"]["result"]]
+            series = [labels for labels in series if not job or labels.get("job") == job]
+            if not series:
+                sys.exit("this Prometheus has no midpoint_up: nothing to check the queries against")
+            job, instance = series[0]["job"], instance or series[0]["instance"]
+        print("queries sent as job=%s instance=%s" % (job, instance))
+        refused = empty = 0
+        for path, board in boards.items():
+            for made in board["panels"]:
+                for query in made.get("targets", []):
+                    expr = query["expr"].replace("$job", job).replace("$instance", instance)
+                    count, error = ask(arguments.prometheus, expr)
+                    if error:
+                        refused += 1
+                        failed.append("%s: panel %r: Prometheus refused query %s: %s" % (path.name, made["title"], query["refId"], error))
+                    elif count == 0:
+                        empty += 1
+                        print("  nothing returned: %s / %s (%s)" % (board["title"], made["title"], query["refId"]))
+        print("%d queries sent, %d refused, %d returned nothing" % (queries, refused, empty))
+
+    for line in failed:
+        print("FAILED " + line)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

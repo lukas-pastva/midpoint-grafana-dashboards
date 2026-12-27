@@ -1,0 +1,164 @@
+# Unit tests of the alert rules:  promtool test rules alerts/midpoint.rules.test.yml
+rule_files:
+  - midpoint.rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: midPoint goes down
+    interval: 1m
+    input_series:
+      - series: 'midpoint_up{job="midpoint", instance="idm.example.com"}'
+        values: '1x5 0x30'
+    alert_rule_test:
+      - eval_time: 9m   # down for 3 minutes: not yet
+        alertname: MidpointDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: MidpointDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: midpoint, instance: idm.example.com}
+            exp_annotations:
+              summary: "midPoint idm.example.com is down"
+              description: "The health endpoint of midPoint has not answered UP for 5 minutes. Users cannot log in, and no provisioning or synchronization runs."
+      - eval_time: 12m   # metrics do arrive
+        alertname: MidpointMetricsMissing
+        exp_alerts: []
+
+  - name: nothing arrives from the exporter
+    interval: 1m
+    input_series:
+      - series: 'midpoint_up{job="midpoint", instance="idm.example.com"}'
+        values: '1x5 stale'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: MidpointMetricsMissing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "No metrics from any midPoint"
+              description: "Nothing has arrived from midpoint-exporter for 15 minutes, neither scraped nor pushed. The exporter is down, or in push mode it cannot reach the receiver. midPoint itself may be fine."
+      - eval_time: 30m   # no data is not the same as down
+        alertname: MidpointDown
+        exp_alerts: []
+
+  - name: a resource in maintenance is not reported as down
+    interval: 1m
+    input_series:
+      - series: 'midpoint_resource_up{job="midpoint", instance="idm.example.com", resource="HR feed"}'
+        values: '0x30'
+      - series: 'midpoint_resource_maintenance{job="midpoint", instance="idm.example.com", resource="HR feed"}'
+        values: '1x30'
+      - series: 'midpoint_resource_up{job="midpoint", instance="idm.example.com", resource="LDAP"}'
+        values: '0x30'
+      - series: 'midpoint_resource_maintenance{job="midpoint", instance="idm.example.com", resource="LDAP"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MidpointResourceDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: midpoint, instance: idm.example.com, resource: LDAP}
+            exp_annotations:
+              summary: "Resource LDAP is down"
+              description: "midPoint could not reach the resource when it last tried. Changes for it wait in the queue of pending operations and its accounts are not synchronized. midPoint updates the status only when it uses or tests the resource."
+
+  - name: an overdue task is reported only when it is ready to run
+    interval: 1m
+    input_series:
+      # last run finished at time 0, interval 5 minutes
+      - series: 'midpoint_task_last_run_finish_timestamp_seconds{job="midpoint", instance="idm.example.com", task="Reconciliation"}'
+        values: '0x200'
+      - series: 'midpoint_task_schedule_interval_seconds{job="midpoint", instance="idm.example.com", task="Reconciliation"}'
+        values: '300x200'
+      - series: 'midpoint_task_execution_state{job="midpoint", instance="idm.example.com", task="Reconciliation", state="runnable"}'
+        values: '1x200'
+      - series: 'midpoint_task_last_run_finish_timestamp_seconds{job="midpoint", instance="idm.example.com", task="Suspended import"}'
+        values: '0x200'
+      - series: 'midpoint_task_schedule_interval_seconds{job="midpoint", instance="idm.example.com", task="Suspended import"}'
+        values: '300x200'
+      - series: 'midpoint_task_execution_state{job="midpoint", instance="idm.example.com", task="Suspended import", state="suspended"}'
+        values: '1x200'
+    alert_rule_test:
+      - eval_time: 20m   # 3 intervals + 10 minutes = 25 minutes: not yet
+        alertname: MidpointTaskOverdue
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: MidpointTaskOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning, job: midpoint, instance: idm.example.com, task: Reconciliation}
+            exp_annotations:
+              summary: "Task Reconciliation has not run for 1h 0m 0s"
+              description: "The task is scheduled with an interval, is ready to run, and its last run finished more than three intervals ago. The scheduler may be stopped or all worker threads may be busy."
+
+  - name: a refused login is one alert, not one per collector
+    interval: 1m
+    input_series:
+      - series: 'midpoint_up{job="midpoint", instance="idm.example.com"}'
+        values: '1x60'
+      - series: 'midpoint_exporter_authentication_paused{job="midpoint", instance="idm.example.com"}'
+        values: '1x60'
+      - series: 'midpoint_probe_success{job="midpoint", instance="idm.example.com", probe="rest"}'
+        values: '0x60'
+      - series: 'midpoint_exporter_collector_success{job="midpoint", instance="idm.example.com", collector="tasks"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: MidpointExporterLoginRefused
+        exp_alerts:
+          - exp_labels: {severity: warning, job: midpoint, instance: idm.example.com}
+            exp_annotations:
+              summary: "midPoint idm.example.com refuses the credentials of the exporter"
+              description: "midPoint answered 401. The exporter has stopped sending its credentials for a while so that it does not lock its account; most metrics are missing meanwhile. Check the password, and whether the user is locked or disabled."
+      - eval_time: 30m
+        alertname: MidpointExporterCollectorFailing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: MidpointRestNotAnswering
+        exp_alerts: []
+
+  - name: disk filling up
+    interval: 1m
+    input_series:
+      - series: 'midpoint_disk_total_bytes{job="midpoint", instance="idm.example.com"}'
+        values: '1000x60'
+      - series: 'midpoint_disk_free_bytes{job="midpoint", instance="idm.example.com"}'
+        values: '50x30 20x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: MidpointDiskAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: warning, job: midpoint, instance: idm.example.com}
+            exp_annotations:
+              summary: "Disk of midPoint idm.example.com has 5% free"
+              description: "The file system under midPoint's working directory is almost full. Logs, exports and reports are written there; with a full disk midPoint stops working properly."
+      - eval_time: 25m
+        alertname: MidpointDiskFull
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: MidpointDiskFull
+        exp_alerts:
+          - exp_labels: {severity: critical, job: midpoint, instance: idm.example.com}
+            exp_annotations:
+              summary: "Disk of midPoint idm.example.com is full (2% free)"
+              description: "Free space is below 3 %. Free it now: old logs first."
+
+  - name: failing requests need real traffic to count
+    interval: 1m
+    input_series:
+      # 60 requests a minute, 6 of them failing
+      - series: 'midpoint_tomcat_global_request_seconds_count{job="midpoint", instance="busy.example.com"}'
+        values: '0+60x60'
+      - series: 'midpoint_tomcat_global_error_total{job="midpoint", instance="busy.example.com"}'
+        values: '0+6x60'
+      # 6 requests a minute, half of them failing: a monitoring probe with a typo, not an outage
+      - series: 'midpoint_tomcat_global_request_seconds_count{job="midpoint", instance="idle.example.com"}'
+        values: '0+6x60'
+      - series: 'midpoint_tomcat_global_error_total{job="midpoint", instance="idle.example.com"}'
+        values: '0+3x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: MidpointRequestsFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: midpoint, instance: busy.example.com}
+            exp_annotations:
+              summary: "10% of requests to midPoint busy.example.com fail"
+              description: "More than 5 % of HTTP requests have been answered with an error status for 15 minutes. Client errors (wrong passwords, missing pages) are counted too."

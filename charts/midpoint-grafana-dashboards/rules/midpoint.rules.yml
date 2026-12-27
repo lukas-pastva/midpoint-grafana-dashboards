@@ -1,0 +1,237 @@
+# Alert rules for midPoint, on the metrics of midpoint-exporter
+# (https://github.com/lukas-pastva/midpoint-exporter).
+#
+# A plain Prometheus rule file: load it with `rule_files`, or wrap it in a PrometheusRule (the Helm
+# chart in this repository does). Every alert carries `severity`: critical (somebody should look
+# now), warning (look today), info (worth knowing).
+#
+# Thresholds are starting points. midPoint installations differ by orders of magnitude; adjust them.
+groups:
+  - name: midpoint-availability
+    rules:
+      - alert: MidpointDown
+        expr: midpoint_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "midPoint {{ $labels.instance }} is down"
+          description: "The health endpoint of midPoint has not answered UP for 5 minutes. Users cannot log in, and no provisioning or synchronization runs."
+
+      - alert: MidpointMetricsMissing
+        expr: absent(midpoint_up)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No metrics from any midPoint"
+          description: "Nothing has arrived from midpoint-exporter for 15 minutes, neither scraped nor pushed. The exporter is down, or in push mode it cannot reach the receiver. midPoint itself may be fine."
+
+      - alert: MidpointRestNotAnswering
+        expr: midpoint_probe_success{probe="rest"} == 0 and on (job, instance) midpoint_up == 1 and on (job, instance) midpoint_exporter_authentication_paused == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "REST API of midPoint {{ $labels.instance }} does not answer"
+          description: "midPoint reports UP, but a simple REST call has failed for 10 minutes. Integrations that use the REST API are probably affected."
+
+      - alert: MidpointNodeDown
+        expr: midpoint_node_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "midPoint node {{ $labels.node }} is down"
+          description: "The node is recorded as not running. In a cluster the other nodes take over its tasks; with a single node nothing runs."
+
+      - alert: MidpointNodeNotCheckingIn
+        expr: time() - midpoint_node_last_check_in_timestamp_seconds > 600 and on (job, instance) midpoint_up == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint node {{ $labels.node }} has not checked in for {{ $value | humanizeDuration }}"
+          description: "A running node writes its check-in time every few seconds. One that stopped is hung, cut off from the repository, or gone without being marked down."
+
+      - alert: MidpointNodeError
+        expr: midpoint_node_error == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint node {{ $labels.node }} reports an error state"
+          description: "The task manager of the node is in an error state (for example a duplicate node identifier or a clock that differs from the repository). Tasks may not run on it."
+
+      - alert: MidpointSchedulerStopped
+        expr: midpoint_node_scheduler_running == 0 and on (job, instance, node) midpoint_node_up == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Task scheduler of midPoint node {{ $labels.node }} is stopped"
+          description: "The node is up but its scheduler does not run, so it executes no tasks: no reconciliation, no live synchronization, no cleanup. Somebody may have stopped it on purpose."
+
+  - name: midpoint-identity-governance
+    rules:
+      - alert: MidpointResourceDown
+        expr: midpoint_resource_up == 0 unless on (job, instance, resource) midpoint_resource_maintenance == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Resource {{ $labels.resource }} is down"
+          description: "midPoint could not reach the resource when it last tried. Changes for it wait in the queue of pending operations and its accounts are not synchronized. midPoint updates the status only when it uses or tests the resource."
+
+      - alert: MidpointTaskFailed
+        expr: midpoint_task_last_run_result{result="fatal_error"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Task {{ $labels.task }} failed"
+          description: "The last run of the task ended with a fatal error. What it was meant to do (reconcile, import, recompute, clean up) did not happen."
+
+      - alert: MidpointTaskPartialError
+        expr: midpoint_task_last_run_result{result="partial_error"} == 1
+        for: 30m
+        labels:
+          severity: info
+        annotations:
+          summary: "Task {{ $labels.task }} finished with errors"
+          description: "The last run of the task processed some objects and failed on others. The task shows which ones."
+
+      - alert: MidpointTaskOverdue
+        expr: |
+          (time() - midpoint_task_last_run_finish_timestamp_seconds) > 3 * midpoint_task_schedule_interval_seconds + 600
+          and on (job, instance, task) midpoint_task_schedule_interval_seconds > 0
+          and on (job, instance, task) midpoint_task_execution_state{state="runnable"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Task {{ $labels.task }} has not run for {{ $value | humanizeDuration }}"
+          description: "The task is scheduled with an interval, is ready to run, and its last run finished more than three intervals ago. The scheduler may be stopped or all worker threads may be busy."
+
+      - alert: MidpointWorkItemWaitingLong
+        expr: time() - midpoint_work_item_oldest_open_timestamp_seconds > 7 * 86400
+        for: 1h
+        labels:
+          severity: info
+        annotations:
+          summary: "A work item in midPoint {{ $labels.instance }} has waited {{ $value | humanizeDuration }}"
+          description: "The oldest open work item (an approval or another decision) has been waiting more than a week. Somebody is waiting for access."
+
+  - name: midpoint-saturation
+    rules:
+      - alert: MidpointRequestsFailing
+        expr: |
+          rate(midpoint_tomcat_global_error_total[15m]) / rate(midpoint_tomcat_global_request_seconds_count[15m]) > 0.05
+          and rate(midpoint_tomcat_global_request_seconds_count[15m]) > 0.5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of requests to midPoint {{ $labels.instance }} fail"
+          description: "More than 5 % of HTTP requests have been answered with an error status for 15 minutes. Client errors (wrong passwords, missing pages) are counted too."
+
+      - alert: MidpointSlow
+        expr: |
+          rate(midpoint_tomcat_global_request_seconds_sum[15m]) / rate(midpoint_tomcat_global_request_seconds_count[15m]) > 3
+          and rate(midpoint_tomcat_global_request_seconds_count[15m]) > 0.5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint {{ $labels.instance }} answers in {{ $value | humanizeDuration }} on average"
+          description: "The average request has taken more than 3 seconds for 15 minutes. Look at the repository database, at slow resources and at garbage collection."
+
+      - alert: MidpointRequestThreadsExhausted
+        expr: midpoint_tomcat_threads_busy_threads / midpoint_tomcat_threads_config_max_threads > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Request threads of midPoint {{ $labels.instance }} are {{ $value | humanizePercentage }} busy"
+          description: "Tomcat is close to its thread limit. Further requests wait in the queue; users see a slow or hanging GUI."
+
+      - alert: MidpointHeapExhausted
+        expr: midpoint_jvm_memory_usage_after_gc > 0.9
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Heap of midPoint {{ $labels.instance }} is {{ $value | humanizePercentage }} full after garbage collection"
+          description: "The long-lived part of the heap stays above 90 % even after collection. An OutOfMemoryError is near; raise the heap or find what holds the memory."
+
+      - alert: MidpointGarbageCollectionHeavy
+        expr: midpoint_jvm_gc_overhead > 0.25
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint {{ $labels.instance }} spends {{ $value | humanizePercentage }} of its CPU time collecting garbage"
+          description: "More than a quarter of the CPU time goes to garbage collection. The heap is too small for the load."
+
+      - alert: MidpointOpenFilesNearLimit
+        expr: midpoint_process_files_open_files / midpoint_process_files_max_files > 0.8
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint {{ $labels.instance }} uses {{ $value | humanizePercentage }} of its open file limit"
+          description: "Files and network connections share the limit. At 100 % midPoint cannot accept connections or open its logs."
+
+      - alert: MidpointDiskAlmostFull
+        expr: midpoint_disk_free_bytes / midpoint_disk_total_bytes < 0.1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk of midPoint {{ $labels.instance }} has {{ $value | humanizePercentage }} free"
+          description: "The file system under midPoint's working directory is almost full. Logs, exports and reports are written there; with a full disk midPoint stops working properly."
+
+      - alert: MidpointDiskFull
+        expr: midpoint_disk_free_bytes / midpoint_disk_total_bytes < 0.03
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk of midPoint {{ $labels.instance }} is full ({{ $value | humanizePercentage }} free)"
+          description: "Free space is below 3 %. Free it now: old logs first."
+
+      - alert: MidpointRestarted
+        expr: changes(midpoint_process_start_time_seconds[30m]) > 0
+        labels:
+          severity: info
+        annotations:
+          summary: "midPoint {{ $labels.instance }} restarted"
+          description: "The JVM of midPoint started again in the last 30 minutes. Expected after a deployment, a finding otherwise."
+
+  - name: midpoint-exporter
+    rules:
+      - alert: MidpointExporterLoginRefused
+        expr: midpoint_exporter_authentication_paused == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint {{ $labels.instance }} refuses the credentials of the exporter"
+          description: "midPoint answered 401. The exporter has stopped sending its credentials for a while so that it does not lock its account; most metrics are missing meanwhile. Check the password, and whether the user is locked or disabled."
+
+      - alert: MidpointExporterCollectorFailing
+        expr: midpoint_exporter_collector_success == 0 and on (job, instance) midpoint_up == 1 and on (job, instance) midpoint_exporter_authentication_paused == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Collector {{ $labels.collector }} of the exporter for midPoint {{ $labels.instance }} fails"
+          description: "midPoint is up and accepts the login, but this part of it cannot be read; its metrics are missing. The log of the exporter says why. Often the exporter's user lacks an authorization."
+
+      - alert: MidpointExporterDroppingSamples
+        expr: increase(midpoint_exporter_remote_write_dropped_samples_total[30m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The exporter for midPoint {{ $labels.instance }} is losing samples"
+          description: "Pushed samples were dropped: the receiver was unreachable for longer than the queue holds, or it refused the data. There is a gap in the metrics."
