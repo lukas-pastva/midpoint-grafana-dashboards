@@ -158,8 +158,9 @@ promtool test rules alerts/midpoint.rules.test.yml
 | The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the six dashboards into the folder, Prometheus loaded the rules |
 
 Not tested: more than two midPoints (ten lines in a chart read differently from two), a midPoint
-cluster of several nodes, Grafana older than 13, and the alerts firing on a real incident (the
-unit tests feed them made-up series).
+cluster of several nodes and Grafana older than 13. Of the alerts, one has fired on real data
+(`MidpointExporterLoginRefused`, for a midPoint whose exporter account had no password yet); the
+others are covered by the unit tests, which feed them made-up series.
 
 ## Licence
 
