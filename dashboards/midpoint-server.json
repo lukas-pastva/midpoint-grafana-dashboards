@@ -647,6 +647,10 @@
           ],
           "fields": "",
           "values": false
+        },
+        "text": {
+          "titleSize": 14,
+          "valueSize": 18
         }
       },
       "gridPos": {
@@ -1098,7 +1102,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(node_disk_io_time_seconds_total{instance=\"$instance\",job=\"midpoint-host\"}[5m])",
+          "expr": "rate(node_disk_io_time_seconds_total{instance=\"$instance\",job=\"midpoint-host\",device!~\"sr[0-9]+|loop[0-9]+|ram[0-9]+\"}[5m])",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1109,7 +1113,7 @@
           "legendFormat": "{{device}}"
         }
       ],
-      "description": "Share of time the device had work in progress.",
+      "description": "Share of time the device had work in progress. dm-… are the logical volumes, which sit on the disks listed next to them.",
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
@@ -1163,7 +1167,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(node_disk_read_bytes_total{instance=\"$instance\",job=\"midpoint-host\"}[5m])",
+          "expr": "rate(node_disk_read_bytes_total{instance=\"$instance\",job=\"midpoint-host\",device!~\"sr[0-9]+|loop[0-9]+|ram[0-9]+\"}[5m])",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1175,7 +1179,7 @@
         },
         {
           "refId": "B",
-          "expr": "rate(node_disk_written_bytes_total{instance=\"$instance\",job=\"midpoint-host\"}[5m])",
+          "expr": "rate(node_disk_written_bytes_total{instance=\"$instance\",job=\"midpoint-host\",device!~\"sr[0-9]+|loop[0-9]+|ram[0-9]+\"}[5m])",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"

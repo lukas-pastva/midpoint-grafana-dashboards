@@ -145,15 +145,22 @@ def timeseries(title, queries, unit="short", description="", stack=False, minimu
                           "tooltip": {"mode": "multi", "sort": "desc"}})
 
 
-def meters(title, queries, description="", thresholds=None, unit="percentunit", maximum=1):
-    """Several ratios, each against its own limit: one bar per row."""
-    return panel("bargauge", title, description, queries, instant=True,
+def meters(title, queries, description="", thresholds=None, unit="percentunit", maximum=1, name_size=None):
+    """Several ratios, each against its own limit: one bar per row.
+
+    name_size: a fixed size of the names and values. Grafana sizes them by the height of the bar
+    and cuts what does not fit, which is fine for a word and loses the end of a path.
+    """
+    made = panel("bargauge", title, description, queries, instant=True,
                  fieldConfig={"defaults": {"unit": unit, "min": 0, "max": maximum, "decimals": 0,
                                            "thresholds": thresholds or steps(0.7, WARNING, 0.85, CRITICAL),
                                            "color": {"mode": "thresholds"}}, "overrides": []},
                  options={"displayMode": "basic", "orientation": "horizontal", "showUnfilled": True,
                           "valueMode": "color", "namePlacement": "left", "minVizHeight": 16, "minVizWidth": 8,
                           "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False}})
+    if name_size:
+        made["options"]["text"] = {"titleSize": name_size, "valueSize": name_size + 4}
+    return made
 
 
 def timeline(title, queries, states, description=""):
@@ -353,6 +360,8 @@ COLLECTOR_FAILING = "%s == 0" % m("midpoint_exporter_collector_success")
 # that are not disks, and the small boot partitions, are left out.
 HOST = 'job="midpoint-host"'
 HOST_DISKS = HOST + ',fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660"'
+# Block devices that carry data: no optical drives, no loop devices.
+HOST_DEVICES = HOST + ',device!~"sr[0-9]+|loop[0-9]+|ram[0-9]+"'
 HOST_USED = "1 - %s / (%s > 0)" % (m("node_filesystem_avail_bytes", HOST_DISKS), m("node_filesystem_size_bytes", HOST_DISKS))
 HOST_CPUS = "count(%s)" % m("node_cpu_seconds_total", HOST + ',mode="idle"')
 HOST_CPU = "1 - avg(%s)" % rate("node_cpu_seconds_total", HOST + ',mode="idle"')
@@ -668,7 +677,7 @@ def server():
     board.add(stat("Up for", "time() - %s" % m("node_boot_time_seconds", HOST), unit="dtdurations", decimals=0), 4, 4)
 
     board.row("File systems")
-    board.add(meters("Used space", [(HOST_USED, mount)], thresholds=steps(*DISK_LEVELS),
+    board.add(meters("Used space", [(HOST_USED, mount)], thresholds=steps(*DISK_LEVELS), name_size=14,
                      description="midPoint writes its logs to its home directory and the repository lives in the database: on a server laid out "
                                  "with care those are two file systems of their own, and they are the two that fill up."), 8, 8)
     board.add(timeseries("Used space over time", [(HOST_USED, mount)], unit="percentunit", maximum=1, fill=0, thresholds=steps(*DISK_LEVELS),
@@ -688,10 +697,10 @@ def server():
                          description="The JVM of midPoint and PostgreSQL share this memory when they run on one server."), 8, 7)
 
     board.row("Disks and network")
-    board.add(timeseries("Disk busy", [(rate("node_disk_io_time_seconds_total", HOST), "{{device}}")], unit="percentunit", fill=0,
-                         description="Share of time the device had work in progress."), 8, 7)
-    board.add(timeseries("Disk throughput", [(rate("node_disk_read_bytes_total", HOST), "{{device}} read"),
-                                             (rate("node_disk_written_bytes_total", HOST), "{{device}} written")], unit="Bps", fill=0), 8, 7)
+    board.add(timeseries("Disk busy", [(rate("node_disk_io_time_seconds_total", HOST_DEVICES), "{{device}}")], unit="percentunit", fill=0,
+                         description="Share of time the device had work in progress. dm-… are the logical volumes, which sit on the disks listed next to them."), 8, 7)
+    board.add(timeseries("Disk throughput", [(rate("node_disk_read_bytes_total", HOST_DEVICES), "{{device}} read"),
+                                             (rate("node_disk_written_bytes_total", HOST_DEVICES), "{{device}} written")], unit="Bps", fill=0), 8, 7)
     board.add(timeseries("Network", [("%s * 8" % rate("node_network_receive_bytes_total", HOST + ',device!="lo"'), "{{device}} in"),
                                      ("%s * 8" % rate("node_network_transmit_bytes_total", HOST + ',device!="lo"'), "{{device}} out")], unit="bps", fill=0), 8, 7)
     return board

@@ -188,14 +188,17 @@ promtool test rules alerts/midpoint.rules.test.yml
 |---|---|
 | Structure of the dashboards (`tools/check.py`) | 7 dashboards, 129 panels, 200 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *All instances*, the filtered ones) and the data source variable |
 | Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 200 sent for each of the three, none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 22 of *Server*, which it has no metrics for; for the midPoint on the plain server all 22 of *Server* return data |
-| The dashboards in Grafana 13.4, looked at panel by panel with that data | All six render. Looking found what the query check could not: state timelines that were grey because Grafana ignores value mappings when the colour comes from thresholds, a tile that showed two values because `X or vector(0)` returns both, tables wider than their panel, titles cut off in narrow tiles, tasks with a five-second interval shown as a minute late. All fixed |
+| The dashboards in Grafana 13.4, looked at panel by panel with that data | All seven render (*Server* for the midPoint on the plain server, the only one with such metrics). Looking found what the query check could not: state timelines that were grey because Grafana ignores value mappings when the colour comes from thresholds, a tile that showed two values because `X or vector(0)` returns both, tables wider than their panel, titles cut off in narrow tiles, tasks with a five-second interval shown as a minute late. All fixed On *Server* it found names of file systems cut to "/opt/midpoi…" (Grafana sizes them by the bar) and a CD drive among the disks. |
 | The filters on *All instances*: environment narrowed to one value, the link from a row to the dashboards of that midPoint | The tiles, the table and the charts follow the filter; the link opens the chosen dashboard for that midPoint |
 | The alert rules: `promtool check rules`, and unit tests of ten scenarios (`alerts/midpoint.rules.test.yml`) | 28 rules valid, tests pass; loaded by the Prometheus Operator from the chart's `PrometheusRule` |
-| The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the six dashboards into the folder, Prometheus loaded the rules |
+| The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the seven dashboards into the folder, Prometheus loaded the rules |
 
-Not tested: more than two midPoints (ten lines in a chart read differently from two), a midPoint
-cluster of several nodes and Grafana older than 13. Of the alerts, one has fired on real data
-(`MidpointExporterLoginRefused`, for a midPoint whose exporter account had no password yet); the
+Not tested: more than three midPoints (ten lines in a chart read differently from three), a midPoint
+cluster of several nodes and Grafana older than 13. Of the alerts, three have fired on real data:
+`MidpointExporterLoginRefused`, for a midPoint whose exporter account had no password yet, and
+`MidpointHostDiskUsageHigh` then `MidpointHostDiskAlmostFull`, when the 3 GB file system of the
+midPoint home on a test server was filled to 87 % and then 93 % on purpose (both fired after their
+waiting time, were delivered through Alertmanager, and resolved when the files were removed). The
 others are covered by the unit tests, which feed them made-up series.
 
 ## Licence
