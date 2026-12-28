@@ -243,10 +243,13 @@ class Board:
     """Places panels on Grafana's 24-column grid, left to right, row by row.
 
     fleet: the dashboard is about all midPoints, so `instance` takes several values.
+    source: the series whose labels fill the filters. Every midPoint has `midpoint_up`; a dashboard
+    about something only some of them deliver names a series of that, so that the list of
+    midPoints does not offer those it has nothing to show for.
     """
 
-    def __init__(self, uid, title, description, fleet=False):
-        self.uid, self.title, self.description, self.fleet = uid, title, description, fleet
+    def __init__(self, uid, title, description, fleet=False, source="midpoint_up"):
+        self.uid, self.title, self.description, self.fleet, self.source = uid, title, description, fleet, source
         self.panels, self.x, self.y, self.row_height, self.last = [], 0, 0, 0, None
 
     def row(self, title):
@@ -284,9 +287,13 @@ class Board:
         made = [{"name": "datasource", "label": "Data source", "type": "datasource", "query": "prometheus",
                  "refresh": 1, "hide": 0, "multi": False, "includeAll": False, "options": [], "current": {}}]
         for label, title in GROUPS:
-            made.append(query(label, title, "label_values(midpoint_up, %s)" % label, True))
+            made.append(query(label, title, "label_values(%s, %s)" % (self.source, label), True))
         groups = ",".join('%s=~"$%s"' % (label, label) for label, _ in GROUPS)
-        made.append(query("instance", "midPoint", "label_values(midpoint_up{%s}, instance)" % groups, self.fleet))
+        if "{" in self.source:
+            members = self.source.replace("}", "," + groups + "}")
+        else:
+            members = "%s{%s}" % (self.source, groups)
+        made.append(query("instance", "midPoint", "label_values(%s, instance)" % members, self.fleet))
         # Any other label, without a variable of its own: Grafana adds the chosen matchers to every query.
         made.append({"name": "filters", "label": "Filters", "type": "adhoc", "datasource": DS, "filters": [], "hide": 0})
         return made
@@ -339,6 +346,19 @@ RESOURCE_DOWN = "%s == 0 unless on (job, instance, resource) %s == 1" % (m("midp
 TASK_FAILED = "%s == 1" % m("midpoint_task_last_run_result", 'result=~"fatal_error|partial_error"')
 NODE_BAD = "%s == 0 or %s == 1" % (m("midpoint_node_up"), m("midpoint_node_error"))
 COLLECTOR_FAILING = "%s == 0" % m("midpoint_exporter_collector_success")
+
+
+# The server under a midPoint that runs on a machine of its own: node_exporter, delivered under this
+# job with the `instance` of the midPoint (the playbook in midpoint-ansible does that). File systems
+# that are not disks, and the small boot partitions, are left out.
+HOST = 'job="midpoint-host"'
+HOST_DISKS = HOST + ',fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660"'
+HOST_USED = "1 - %s / (%s > 0)" % (m("node_filesystem_avail_bytes", HOST_DISKS), m("node_filesystem_size_bytes", HOST_DISKS))
+HOST_CPUS = "count(%s)" % m("node_cpu_seconds_total", HOST + ',mode="idle"')
+HOST_CPU = "1 - avg(%s)" % rate("node_cpu_seconds_total", HOST + ',mode="idle"')
+HOST_MEMORY = "1 - %s / (%s > 0)" % (m("node_memory_MemAvailable_bytes", HOST), m("node_memory_MemTotal_bytes", HOST))
+# The levels the disk space runbook acts on: warning at 80 % used, critical at 90 %.
+DISK_LEVELS = (0.8, WARNING, 0.9, CRITICAL)
 
 
 def how_many(series):
@@ -631,6 +651,52 @@ def exporter():
     return board
 
 
+def server():
+    board = Board("midpoint-server", "midPoint / Server",
+                  "The machine under a midPoint that runs on a server of its own: file systems, CPU, memory, disks and network, "
+                  "from node_exporter. Lists only midPoints whose server delivers these metrics (job midpoint-host).",
+                  source="node_uname_info{%s}" % HOST)
+    mount = "{{mountpoint}}"
+    board.add(stat("Fullest file system", "max(%s)" % HOST_USED, unit="percentunit", decimals=0, thresholds=steps(*DISK_LEVELS), spark=True,
+                   description="Used share of the file system that has the least room. Warning at 80 %, critical at 90 %: the levels of the alerts."), 4, 4)
+    board.add(stat("CPU busy", HOST_CPU, unit="percentunit", decimals=0, thresholds=steps(0.7, WARNING, 0.9, CRITICAL), spark=True), 4, 4)
+    board.add(stat("Memory used", HOST_MEMORY, unit="percentunit", decimals=0, thresholds=steps(0.85, WARNING, 0.95, CRITICAL), spark=True,
+                   description="Memory that is not available to programs. The page cache is not counted: the kernel gives it back when asked."), 4, 4)
+    board.add(stat("Load per CPU", "%s / scalar(%s)" % (m("node_load1", HOST), HOST_CPUS), decimals=2, thresholds=steps(1, WARNING, 2, CRITICAL), spark=True,
+                   description="Above 1 there is more work waiting than CPUs to do it."), 4, 4)
+    board.add(stat("CPUs", HOST_CPUS), 4, 4)
+    board.add(stat("Up for", "time() - %s" % m("node_boot_time_seconds", HOST), unit="dtdurations", decimals=0), 4, 4)
+
+    board.row("File systems")
+    board.add(meters("Used space", [(HOST_USED, mount)], thresholds=steps(*DISK_LEVELS),
+                     description="midPoint writes its logs to its home directory and the repository lives in the database: on a server laid out "
+                                 "with care those are two file systems of their own, and they are the two that fill up."), 8, 8)
+    board.add(timeseries("Used space over time", [(HOST_USED, mount)], unit="percentunit", maximum=1, fill=0, thresholds=steps(*DISK_LEVELS),
+                         description="A slope is the thing to look for: a file system that climbs steadily has a date on which it is full."), 8, 8)
+    board.add(timeseries("Free space", [(m("node_filesystem_avail_bytes", HOST_DISKS), mount)], unit="bytes", fill=0), 8, 8)
+
+    board.row("CPU and memory")
+    board.add(timeseries("CPU by what it does",
+                         [("sum by (mode) (%s) / scalar(%s)" % (rate("node_cpu_seconds_total", HOST + ',mode!="idle"'), HOST_CPUS), "{{mode}}")],
+                         unit="percentunit", stack=True, maximum=1,
+                         description="iowait is time the CPUs stood idle waiting for a disk."), 8, 7)
+    board.add(timeseries("Load", [(m("node_load1", HOST), "1 minute"), (m("node_load5", HOST), "5 minutes"),
+                                  (m("node_load15", HOST), "15 minutes"), (HOST_CPUS, "CPUs")], fill=0), 8, 7)
+    board.add(timeseries("Memory", [("%s - %s" % (m("node_memory_MemTotal_bytes", HOST), m("node_memory_MemAvailable_bytes", HOST)), "used by programs"),
+                                    (m("node_memory_Cached_bytes", HOST), "page cache"),
+                                    (m("node_memory_MemTotal_bytes", HOST), "installed")], unit="bytes", fill=0,
+                         description="The JVM of midPoint and PostgreSQL share this memory when they run on one server."), 8, 7)
+
+    board.row("Disks and network")
+    board.add(timeseries("Disk busy", [(rate("node_disk_io_time_seconds_total", HOST), "{{device}}")], unit="percentunit", fill=0,
+                         description="Share of time the device had work in progress."), 8, 7)
+    board.add(timeseries("Disk throughput", [(rate("node_disk_read_bytes_total", HOST), "{{device}} read"),
+                                             (rate("node_disk_written_bytes_total", HOST), "{{device}} written")], unit="Bps", fill=0), 8, 7)
+    board.add(timeseries("Network", [("%s * 8" % rate("node_network_receive_bytes_total", HOST + ',device!="lo"'), "{{device}} in"),
+                                     ("%s * 8" % rate("node_network_transmit_bytes_total", HOST + ',device!="lo"'), "{{device}} out")], unit="bps", fill=0), 8, 7)
+    return board
+
+
 def all_instances():
     board = Board("midpoint-all-instances", "midPoint / All instances",
                   "Every midPoint the exporters report on, side by side: which are up, which need attention and how they compare. "
@@ -731,7 +797,7 @@ def all_instances():
     return board
 
 
-BOARDS = [all_instances, golden_signals, identity_governance, tasks, jvm, exporter]
+BOARDS = [all_instances, golden_signals, identity_governance, tasks, jvm, server, exporter]
 
 
 def render():

@@ -220,6 +220,50 @@ groups:
           summary: "midPoint {{ $labels.instance }} restarted"
           description: "The JVM of midPoint started again in the last 30 minutes. Expected after a deployment, a finding otherwise."
 
+  # For a midPoint that runs on a server of its own. The metrics are those of node_exporter,
+  # delivered under the job "midpoint-host" with the `instance` (and the other labels) of the midPoint
+  # that runs there. MidpointDiskAlmostFull above sees one file system, the one under midPoint's
+  # working directory. Its logs (the midPoint home) and the database usually have file systems of
+  # their own, and those are the ones that fill up.
+  - name: midpoint-host
+    rules:
+      - alert: MidpointHostDiskUsageHigh
+        expr: |
+          1 - node_filesystem_avail_bytes{job="midpoint-host", fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660"}
+            / node_filesystem_size_bytes{job="midpoint-host", fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660"} >= 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mountpoint }} on the server of midPoint {{ $labels.instance }} is {{ $value | humanizePercentage }} full"
+          description: "The file system has been at least 80 % full for 10 minutes. Free space today, before it becomes urgent: on the file system of the midPoint home it is the logs, on that of the database usually the audit records."
+
+      - alert: MidpointHostDiskAlmostFull
+        expr: |
+          1 - node_filesystem_avail_bytes{job="midpoint-host", fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660"}
+            / node_filesystem_size_bytes{job="midpoint-host", fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660"} >= 0.9
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.mountpoint }} on the server of midPoint {{ $labels.instance }} is {{ $value | humanizePercentage }} full"
+          description: "The file system is at least 90 % full. Free space now. A full file system of the database stops PostgreSQL and midPoint with it; a full midPoint home stops the logs and whatever midPoint writes there."
+
+      # The level tells that it is late; the slope tells it while there is still a working day left.
+      - alert: MidpointHostDiskFullWithinDay
+        expr: |
+          (
+            1 - node_filesystem_avail_bytes{job="midpoint-host", fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660"}
+              / node_filesystem_size_bytes{job="midpoint-host", fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660"} >= 0.5
+          )
+          and predict_linear(node_filesystem_avail_bytes{job="midpoint-host", fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660"}[6h], 24 * 3600) < 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mountpoint }} on the server of midPoint {{ $labels.instance }} will be full within a day"
+          description: "The file system is {{ $value | humanizePercentage }} full and, at the rate of the last 6 hours, runs out of space in less than 24 hours. Something writes more than usual: a log level left at debug, a task that fails in a loop, an audit table that is not cleaned up."
+
   - name: midpoint-exporter
     rules:
       - alert: MidpointExporterLoginRefused

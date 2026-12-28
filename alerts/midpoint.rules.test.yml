@@ -189,3 +189,77 @@ tests:
             exp_annotations:
               summary: "10% of requests to midPoint busy.example.com fail"
               description: "More than 5 % of HTTP requests have been answered with an error status for 15 minutes. Client errors (wrong passwords, missing pages) are counted too."
+
+  - name: a file system on the server of a midPoint fills up
+    interval: 1m
+    input_series:
+      # the midPoint home: 3 GB, 50 % full for an hour, then 85 % for half an hour, then 95 %
+      - series: 'node_filesystem_size_bytes{job="midpoint-host", instance="idm.example.com", env="prod", device="/dev/mapper/vg0-midpoint", fstype="xfs", mountpoint="/opt/midpoint/var"}'
+        values: '3000000000x120'
+      - series: 'node_filesystem_avail_bytes{job="midpoint-host", instance="idm.example.com", env="prod", device="/dev/mapper/vg0-midpoint", fstype="xfs", mountpoint="/opt/midpoint/var"}'
+        values: '1500000000x60 450000000x30 150000000x30'
+      # not a disk: a full tmpfs must not alert
+      - series: 'node_filesystem_size_bytes{job="midpoint-host", instance="idm.example.com", env="prod", device="tmpfs", fstype="tmpfs", mountpoint="/run"}'
+        values: '1000000x120'
+      - series: 'node_filesystem_avail_bytes{job="midpoint-host", instance="idm.example.com", env="prod", device="tmpfs", fstype="tmpfs", mountpoint="/run"}'
+        values: '0x120'
+      # not the server of a midPoint: a node of some cluster, full as well
+      - series: 'node_filesystem_size_bytes{job="node-exporter", instance="10.0.0.1:9100", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '1000000000x120'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter", instance="10.0.0.1:9100", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '10000000x120'
+    alert_rule_test:
+      - eval_time: 55m   # half full: nothing
+        alertname: MidpointHostDiskUsageHigh
+        exp_alerts: []
+      - eval_time: 65m   # 85 % for 4 minutes: not yet
+        alertname: MidpointHostDiskUsageHigh
+        exp_alerts: []
+      - eval_time: 75m   # 85 % for more than 10 minutes: the warning, and only for the disk of the midPoint
+        alertname: MidpointHostDiskUsageHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, job: midpoint-host, instance: idm.example.com, env: prod, device: /dev/mapper/vg0-midpoint, fstype: xfs, mountpoint: /opt/midpoint/var}
+            exp_annotations:
+              summary: "/opt/midpoint/var on the server of midPoint idm.example.com is 85% full"
+              description: "The file system has been at least 80 % full for 10 minutes. Free space today, before it becomes urgent: on the file system of the midPoint home it is the logs, on that of the database usually the audit records."
+      - eval_time: 75m
+        alertname: MidpointHostDiskAlmostFull
+        exp_alerts: []
+      - eval_time: 97m   # 95 % for more than 5 minutes
+        alertname: MidpointHostDiskAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: critical, job: midpoint-host, instance: idm.example.com, env: prod, device: /dev/mapper/vg0-midpoint, fstype: xfs, mountpoint: /opt/midpoint/var}
+            exp_annotations:
+              summary: "/opt/midpoint/var on the server of midPoint idm.example.com is 95% full"
+              description: "The file system is at least 90 % full. Free space now. A full file system of the database stops PostgreSQL and midPoint with it; a full midPoint home stops the logs and whatever midPoint writes there."
+
+  - name: a file system that will be full within a day, long before it reaches 80 %
+    interval: 1m
+    input_series:
+      # the database: 100 GB, 60 % full for 6 hours, then losing 100 MB a minute (the 40 GB left last under 7 hours)
+      - series: 'node_filesystem_size_bytes{job="midpoint-host", instance="idm.example.com", device="/dev/mapper/vg0-pgsql", fstype="xfs", mountpoint="/var/lib/pgsql"}'
+        values: '100000000000x600'
+      - series: 'node_filesystem_avail_bytes{job="midpoint-host", instance="idm.example.com", device="/dev/mapper/vg0-pgsql", fstype="xfs", mountpoint="/var/lib/pgsql"}'
+        values: '40000000000x360 39900000000-100000000x239'
+      # the same size and level, not growing: no alert
+      - series: 'node_filesystem_size_bytes{job="midpoint-host", instance="idm.example.com", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '100000000000x600'
+      - series: 'node_filesystem_avail_bytes{job="midpoint-host", instance="idm.example.com", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '40000000000x600'
+    alert_rule_test:
+      - eval_time: 6h   # steady so far
+        alertname: MidpointHostDiskFullWithinDay
+        exp_alerts: []
+      - eval_time: 8h   # two hours of shrinking: the trend of the last 6 hours has only now turned to "full within a day"
+        alertname: MidpointHostDiskFullWithinDay
+        exp_alerts: []
+      - eval_time: 9h10m   # and it has said so for an hour
+        alertname: MidpointHostDiskFullWithinDay
+        exp_alerts:
+          - exp_labels: {severity: warning, job: midpoint-host, instance: idm.example.com, device: /dev/mapper/vg0-pgsql, fstype: xfs, mountpoint: /var/lib/pgsql}
+            exp_annotations:
+              summary: "/var/lib/pgsql on the server of midPoint idm.example.com will be full within a day"
+              description: "The file system is 79% full and, at the rate of the last 6 hours, runs out of space in less than 24 hours. Something writes more than usual: a log level left at debug, a task that fails in a loop, an audit table that is not cleaned up."
+      - eval_time: 9h10m   # still under 80 %: the level alert is quiet, which is the point of the trend one
+        alertname: MidpointHostDiskUsageHigh
+        exp_alerts: []
