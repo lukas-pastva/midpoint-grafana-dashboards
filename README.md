@@ -2,7 +2,8 @@
 
 Grafana dashboards and Prometheus alert rules for [midPoint](https://evolveum.com/midpoint/), the
 open source identity governance and administration platform by Evolveum. They read the metrics of
-[midpoint-exporter](https://github.com/lukas-pastva/midpoint-exporter), scraped or pushed.
+[midpoint-exporter](https://github.com/lukas-pastva/midpoint-exporter), scraped or pushed; one
+dashboard reads the logs of the midPoints from [Loki](https://grafana.com/oss/loki/).
 
 | Dashboard | Answers |
 |---|---|
@@ -14,8 +15,9 @@ open source identity governance and administration platform by Evolveum. They re
 | **midPoint / JVM and Tomcat** | Memory and garbage collection, CPU, threads, open files, disk, Tomcat's thread pool, connections and sessions. |
 | **midPoint / Server** | For a midPoint on a server of its own: how full are the file systems of the midPoint home and of the database, and how fast do they fill? CPU, memory, disks and network of the machine, from node_exporter. And the backups: how old is the newest one, does the write-ahead log keep arriving, did the last restore test pass. |
 | **midPoint / Exporter** | Is the monitoring itself healthy? Collectors, what the monitoring costs midPoint, whether midPoint accepts the exporter's login, the push queue. |
+| **midPoint / Logs** | What went wrong, when, and who complains most? The logs of one midPoint and of the server under it, from Loki: errors and warnings in the time range, records over time by level and by source, the classes of midPoint and the units of the server that log most warnings and errors, and the records themselves, filtered by source, level and text. |
 
-The first two are about all midPoints, the other six about one. Every dashboard has the same
+The first two are about all midPoints, the other seven about one. Every dashboard has the same
 filters and links to the others that keep the selection.
 
 ## The home page
@@ -132,6 +134,70 @@ exporter that pushes and static labels of the scrape job for one that is scraped
 A fleet grouped by other labels than `env` and `country`: change `GROUPS` at the top of
 [`generate.py`](generate.py) and run it.
 
+## Logs
+
+*midPoint / Logs* asks a second data source, Loki, picked through the variable **Logs**. The list
+of midPoints still comes from Prometheus, so the link from any other dashboard opens the logs of
+the midPoint you were looking at. It expects these labels on the records:
+
+| Label | Meaning |
+|---|---|
+| `instance` | the name of the midPoint, the same as on its metrics (`env` and `country` are welcome too) |
+| `source` | where the record comes from: `midpoint` for midPoint's own log, and whatever you call the rest (`postgresql`, `nginx`, `journal`, `kubernetes`) |
+| `level` | `DEBUG`, `INFO`, `WARN`, `ERROR` or `FATAL`, in these words whatever the source calls them, on the records that state a level |
+| `unit` | on records of a journal, the systemd unit. Only the panel of units needs it |
+
+For a midPoint on a server of its own,
+[midpoint-ansible](https://github.com/lukas-pastva/midpoint-ansible#logs) installs a collector
+(Grafana Alloy) that sends the log of midPoint, of PostgreSQL and of nginx and the journal with
+exactly these labels. For a midPoint in Kubernetes any collector of pod logs will do; with Alloy,
+this is the part about midPoint:
+
+```alloy
+// in discovery.relabel: name the container of midPoint the way its metrics do
+rule {
+  source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_name"]
+  regex         = "midpoint;midpoint"
+  target_label  = "instance"
+  replacement   = "midpoint.example.com"
+}
+// ... and the same for source = "midpoint", env and country
+
+// in loki.process: a record starts with a date, a stack trace belongs to it, the level is a label
+stage.cri {}
+stage.match {
+  selector = `{source="midpoint"}`
+
+  stage.multiline {
+    firstline     = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} `
+    max_wait_time = "3s"
+    max_lines     = 500
+  }
+  stage.regex {
+    expression = `^\S+ \S+ \[[^\]]*\] \[.*?\] (?P<level>TRACE|DEBUG|INFO|WARN|ERROR) `
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+}
+```
+
+How it reads:
+
+- **A record is what the collector made of the lines.** With the rules above a stack trace is
+  one record, counted once and shown whole.
+- **The tiles *Errors* and *Warnings* ignore the level filter** (they are a level each); they do
+  follow the source and the text. *In the last hour* ignores every filter: it says whether logs
+  arrive at all.
+- **Text** is searched as it is typed, case and all; it is not a regular expression.
+- **'none'** in *Records by level* are records that state no level, such as the requests in the
+  access log of a proxy.
+- **Classes** are the last part of the logger name of midPoint's default log pattern
+  (`... LEVEL (logger): message`).
+
+Without a Loki, leave the dashboard out: `dashboards.logs: false` in the chart, or do not import
+`midpoint-logs.json`.
+
 ## The golden signals, for midPoint
 
 | Signal | Where it comes from | Read it knowing that |
@@ -161,6 +227,7 @@ helm install midpoint-dashboards ./charts/midpoint-grafana-dashboards -n monitor
 |---|---|---|
 | `dashboards.label`, `dashboards.labelValue` | `grafana_dashboard`, `"1"` | What the sidecar selects ConfigMaps by |
 | `dashboards.folder` | `midPoint` | Grafana folder, passed as the annotation `dashboards.folderAnnotation`. It needs `sidecar.dashboards.folderAnnotation: grafana_folder` and `sidecar.dashboards.provider.foldersFromFilesStructure: true` in the Grafana chart; without them the dashboards land in the default folder |
+| `dashboards.logs` | `true` | `false` leaves out *midPoint / Logs*, the one dashboard that needs a Loki data source |
 | `home.links` | `[]` | Links at the top of *midPoint / Home*, a list of `title`, `url` and optionally `icon` and `tooltip`: the midPoints themselves, the automation, the runbooks. Each opens in a new tab |
 | `automation.enabled` | `false` | Runs the automation exporter next to the dashboards: a Deployment of the stock `python` image with the script from a ConfigMap, a Service and a `ServiceMonitor` |
 | `automation.url` | | Base URL of Ascender as the pod reaches it, for example `http://ascender-app-service.ascender.svc` |
@@ -281,6 +348,7 @@ it; it writes `dashboards/` and the copies inside the chart. A few rules it foll
 python3 generate.py                # write the dashboards
 python3 tools/check.py             # structure: ids, grid, every query selects the chosen midPoint
 python3 tools/check.py --prometheus http://localhost:9090   # send every query to a Prometheus
+python3 tools/check.py --loki http://localhost:3100 --instance midpoint.example.com   # and those of Logs to a Loki
 promtool check rules alerts/midpoint.rules.yml
 promtool test rules alerts/midpoint.rules.test.yml
 python3 -m unittest discover -s exporters     # the automation exporter, against a made-up API
@@ -290,18 +358,21 @@ python3 -m unittest discover -s exporters     # the automation exporter, against
 
 | Check | Result |
 |---|---|
-| Structure of the dashboards (`tools/check.py`) | 8 dashboards, 174 panels, 268 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *Home* and *All instances*, the filtered ones; the two about Alertmanager's notifications and the thirteen about the automation aside) and the data source variable |
-| Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 268 sent for each of the three, none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 33 of *Server*, which it has no metrics for; for the midPoint on the plain server all 33 of *Server* return data, the 11 of its *Backups* row included. Of the 57 of *Home* five return nothing while no alert fires and no approval waits: the two of *Firing now*, the two charts, which are empty at a single moment, and *Waiting since*. Where the automation exporter does not run, the thirteen about the automation return nothing |
+| Structure of the dashboards (`tools/check.py`) | 9 dashboards, 184 panels, 278 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *Home* and *All instances*, the filtered ones; the two about Alertmanager's notifications and the thirteen about the automation aside) and the data source variable |
+| Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 268 sent for each of the three (the ten of *Logs* go to Loki, below), none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 33 of *Server*, which it has no metrics for; for the midPoint on the plain server all 33 of *Server* return data, the 11 of its *Backups* row included. Of the 57 of *Home* five return nothing while no alert fires and no approval waits: the two of *Firing now*, the two charts, which are empty at a single moment, and *Waiting since*. Where the automation exporter does not run, the thirteen about the automation return nothing |
 | The dashboards in Grafana 13.4, looked at panel by panel with that data | All seven render (*Server* for the midPoint on the plain server, the only one with such metrics). Looking found what the query check could not: state timelines that were grey because Grafana ignores value mappings when the colour comes from thresholds, a tile that showed two values because `X or vector(0)` returns both, tables wider than their panel, titles cut off in narrow tiles (again in the *Backups* row of *Server*, now two rows of four), tasks with a five-second interval shown as a minute late. All fixed. On *Server* it found names of file systems cut to "/opt/midpoi…" (Grafana sizes them by the bar) and a CD drive among the disks. |
 | The filters on *All instances*: environment narrowed to one value, the link from a row to the dashboards of that midPoint | The tiles, the table and the charts follow the filter; the link opens the chosen dashboard for that midPoint |
 | *Home* in Grafana 13.4 with that data, at two moments: now, with nothing firing, and with the time range ended in the minutes when a test server's disk was 92 % full | Now: ALL CLEAR, three midPoints up, six incidents in seven days that took an hour together, ten minutes on average; the numbers agree with what Prometheus returns for the same queries. Then: CRITICAL, one critical and one warning in *Firing now* with the file system they are about, that midPoint first in the table with its disk in red. Looking found: titles cut off in six narrow tiles, headers cut off by the filter icons, the bars of two midPoints in red and green (Grafana's palette, and the colours of bad and good), a legend entry made of the text for an empty panel, and an alert of the last minutes missing from the timeline because it was drawn a step late. All fixed |
 | The automation exporter: unit tests against a made-up API (`exporters/test_automation_exporter.py`), and its collector run once against the API of Ascender 25.7.3, reading only | 15 tests pass. Against Ascender: six playbooks and two workflows found, 16 and 6 runs, the same numbers by result as its database holds (Ascender's own metrics say 46 for the same moment, with approvals and project updates in); 38 requests for the first reading, 6 for the next |
 | The row *What the automation did* in Grafana 13.4, with the exporter run from the chart next to Ascender 25.7.3 and real runs made there: a playbook that only reports, a workflow left waiting for its approval and then denied, and a playbook run while the exporter was stopped | Waiting: one approval and its age, one workflow running. After the denial: nothing waits, two runs of playbooks and one of a workflow, one failed, the same in the table and in the bar of that day. The run made while the exporter was stopped was counted when it came back; the same query without holding the last value lost it. The exporter's token (a system auditor's, scope read) was refused a change and a launch with 403. Looking found a table too short for eight templates (twice), a first reading refused because the network policy did not know the new pod yet (the next one now comes after 15 seconds, not a minute) and a pod that took 30 seconds to stop because it ignored SIGTERM. All fixed |
+| The ten queries of *Logs*, sent to Loki 3.7 (`tools/check.py --loki`) holding the logs of two of those midPoints: the one in Kubernetes, collected from the pod log by Alloy 1.23 with the rules above, and the one on a plain server, collected there by Alloy 1.22 and pushed | None refused. For the one in Kubernetes one returns nothing, as it should: it sends no journal |
+| *Logs* in Grafana 13.4 with that data, for both midPoints | The tiles, the bars by level in the colours of the levels and by source, the table of classes (one class with 4032 warnings in a day on top), the table of units, and the records. With the level set to ERROR and a word typed into *Text*: one record left, a stack trace of 33 lines shown as that one record, the word marked in it. Looking found what the query check could not: bars on a scale show a single row as one block without its name, so the two lists are tables |
 | The alert rules: `promtool check rules`, and unit tests of fourteen scenarios (`alerts/midpoint.rules.test.yml`) | 35 rules valid, tests pass; loaded by the Prometheus Operator from the chart's `PrometheusRule` |
 | The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the dashboards into the folder, Prometheus loaded the rules. With `home.links` set, the rendered *Home* equals the generated one in everything but its links, and the other dashboards are untouched. With `automation.enabled`, the exporter read the API of Ascender in another namespace and Prometheus scraped it through the `ServiceMonitor` |
 
 Not tested: more than three midPoints (ten lines in a chart read differently from three), a midPoint
-cluster of several nodes, Grafana older than 13, and the counts of the automation exporter
+cluster of several nodes, Grafana older than 13, *Logs* with a log pattern of midPoint other than
+the default one or with more records than Loki returns at once, and the counts of the automation exporter
 across a clean-up of old jobs in a real installation (the exporter's side is in its tests). Of the alerts, five have fired on real data:
 `MidpointExporterLoginRefused`, for a midPoint whose exporter account had no password yet;
 `MidpointHostDiskUsageHigh` then `MidpointHostDiskAlmostFull`, when the 3 GB file system of the

@@ -11,6 +11,9 @@ dashboards:
   # without them the dashboards land in the default folder. Empty: no annotation.
   folder: midPoint
   folderAnnotation: grafana_folder
+  # The dashboard "midPoint / Logs" asks a Loki data source for the logs of the midPoints
+  # (see "Logs" in the README for the labels it expects). false: leave it out.
+  logs: true
   labels: {}
   annotations: {}
 

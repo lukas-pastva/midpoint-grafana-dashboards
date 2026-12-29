@@ -1,5 +1,7 @@
 {{- if .Values.dashboards.enabled }}
 {{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
+{{- /* The dashboard of logs asks Loki; without one, leave it out. */}}
+{{- if or $.Values.dashboards.logs (ne (base $path) "midpoint-logs.json") }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -35,5 +37,6 @@ data:
   {{ base $path }}: |-
     {{- $.Files.Get $path | nindent 4 }}
   {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

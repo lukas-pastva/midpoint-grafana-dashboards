@@ -10,7 +10,10 @@
         also sends every query to a Prometheus that holds metrics of midpoint-exporter and
         reports the queries Prometheus refuses and those that return nothing
 
-Exit code 1 when a structural check fails or Prometheus refuses a query. A query that returns
+    python3 tools/check.py --loki http://localhost:3100 --instance HOST
+        the same for the queries of the dashboard of logs, sent to a Loki that holds logs of that midPoint
+
+Exit code 1 when a structural check fails or a query is refused. A query that returns
 nothing is reported but is not a failure: an instance without open work items has no oldest one.
 """
 import argparse
@@ -53,7 +56,7 @@ def problems_of(path, board):
             if (generate.SEL not in query["expr"] and generate.FLEET not in query["expr"]
                     and not any(name in query["expr"] for name in NOT_A_MIDPOINT)):
                 found.append(where + ": a query does not select the chosen midPoint")
-            if query["datasource"]["uid"] != "${datasource}":
+            if query["datasource"]["uid"] != {"prometheus": "${datasource}", "loki": "${logs}"}[query["datasource"]["type"]]:
                 found.append(where + ": a query does not use the data source variable")
     names = [variable["name"] for variable in board["templating"]["list"]]
     for wanted in ["datasource", "instance", "filters"] + [label for label, _ in generate.GROUPS]:
@@ -82,9 +85,38 @@ def ask(prometheus, expr):
     return len(body["data"]["result"]), None
 
 
+def resolve_logs(expr, instance):
+    """What Grafana would send to Loki: every source and level, no text searched, a time range of a day."""
+    for name, value in [("$source", ".*"), ("$level", ".*"), ("$search", ""), ("$instance", instance),
+                        ("$__range", "1d"), ("$__auto", "5m")]:
+        expr = expr.replace(name, value)
+    return expr
+
+
+def ask_logs(loki, expr, records):
+    """records: the query returns log records and not numbers, and Loki wants a range for those."""
+    if records:
+        url = loki.rstrip("/") + "/loki/api/v1/query_range?" + urllib.parse.urlencode({"query": expr, "since": "1d", "limit": 1})
+    else:
+        url = loki.rstrip("/") + "/loki/api/v1/query?" + urllib.parse.urlencode({"query": expr})
+    try:
+        with urllib.request.urlopen(url, timeout=60) as answer:
+            body = json.load(answer)
+    except urllib.error.HTTPError as error:
+        return None, error.read().decode("utf-8", "replace").strip() or str(error)
+    return len(body["data"]["result"]), None
+
+
+def of(boards, kind):
+    """Every query for one kind of data source: (board, panel, query)."""
+    return [(board, made, query) for board in boards.values() for made in board["panels"]
+            for query in made.get("targets", []) if query["datasource"]["type"] == kind]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--prometheus", help="base URL of a Prometheus with metrics of midpoint-exporter")
+    parser.add_argument("--loki", help="base URL of a Loki with logs of the midPoint named by --instance")
     parser.add_argument("--instance", help="the midPoint to send the queries for; default: the first one that has midpoint_up")
     arguments = parser.parse_args()
 
@@ -114,18 +146,32 @@ def main():
             instance = series[0]["instance"]
         print("queries sent for instance=%s, filters on All" % instance)
         refused = empty = 0
-        for path, board in boards.items():
-            for made in board["panels"]:
-                for query in made.get("targets", []):
-                    expr = resolve(query["expr"], instance)
-                    count, error = ask(arguments.prometheus, expr)
-                    if error:
-                        refused += 1
-                        failed.append("%s: panel %r: Prometheus refused query %s: %s" % (path.name, made["title"], query["refId"], error))
-                    elif count == 0:
-                        empty += 1
-                        print("  nothing returned: %s / %s (%s)" % (board["title"], made["title"], query["refId"]))
-        print("%d queries sent, %d refused, %d returned nothing" % (queries, refused, empty))
+        asked = of(boards, "prometheus")
+        for board, made, query in asked:
+            count, error = ask(arguments.prometheus, resolve(query["expr"], instance))
+            if error:
+                refused += 1
+                failed.append("%s: panel %r: Prometheus refused query %s: %s" % (board["uid"], made["title"], query["refId"], error))
+            elif count == 0:
+                empty += 1
+                print("  nothing returned: %s / %s (%s)" % (board["title"], made["title"], query["refId"]))
+        print("%d queries sent, %d refused, %d returned nothing" % (len(asked), refused, empty))
+
+    if arguments.loki:
+        if not arguments.instance:
+            sys.exit("--loki needs --instance: the midPoint whose logs that Loki holds")
+        print("queries sent to Loki for instance=%s, every source and level, no text" % arguments.instance)
+        refused = empty = 0
+        asked = of(boards, "loki")
+        for board, made, query in asked:
+            count, error = ask_logs(arguments.loki, resolve_logs(query["expr"], arguments.instance), made["type"] == "logs")
+            if error:
+                refused += 1
+                failed.append("%s: panel %r: Loki refused query %s: %s" % (board["uid"], made["title"], query["refId"], error))
+            elif count == 0:
+                empty += 1
+                print("  nothing returned: %s / %s (%s)" % (board["title"], made["title"], query["refId"]))
+        print("%d queries sent, %d refused, %d returned nothing" % (len(asked), refused, empty))
 
     for line in failed:
         print("FAILED " + line)
