@@ -990,13 +990,13 @@ def home():
     ], key=[("template", "Name"), ("kind", "Kind", 95)], sort=("Runs", True), compact=True, no_data="No automation reports here.",
         description=automation + "Runs, failed and canceled are counted over the time range; the last run is the last one ever. "
                                  "The playbook that runs most is the one to make faster or to let run by itself; "
-                                 "the one that never runs is a runbook nobody has needed, or one nobody trusts."), 14, 8)
+                                 "the one that never runs is a runbook nobody has needed, or one nobody trusts."), 14, 10)
     board.add(timeseries("Runs per day", [(runs(by="status", stretch="[1d:1m] offset -1d"), "{{status}}")],
                          bars=True, stack=True, step="1d", decimals=0, soft_max=4, no_data="No run in this time range.",
                          overrides=[{"matcher": {"id": "byName", "options": name},
                                      "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": colour}}]}
                                     for name, colour in [("successful", GOOD), ("failed", CRITICAL), ("error", SERIOUS), ("canceled", NEUTRAL)]],
-                         description="Playbooks and workflows that ended in each day (UTC), by how they ended."), 10, 8)
+                         description="Playbooks and workflows that ended in each day (UTC), by how they ended."), 10, 10)
 
     # Written by the backup scripts of midpoint-ansible; a midPoint whose server does not report its backups is not in these.
     board.row("Can we recover")

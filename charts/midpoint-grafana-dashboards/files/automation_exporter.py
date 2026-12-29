@@ -28,6 +28,7 @@ import datetime
 import http.server
 import json
 import os
+import signal
 import ssl
 import sys
 import threading
@@ -181,7 +182,7 @@ class Exporter:
         return min(self.interval, 15) if problem else self.interval
 
     def forever(self):
-        was = None
+        was = "not read yet"
         while True:
             problem = self.once()
             said = type(problem).__name__ + ": " + str(problem)[:200] if problem else None
@@ -228,6 +229,8 @@ def main():
     exporter = Exporter(Collector(api, int(os.environ.get("AUTOMATION_RECOUNT", "60"))), int(os.environ.get("AUTOMATION_INTERVAL", "60")))
     host, _, port = os.environ.get("AUTOMATION_LISTEN", ":9741").rpartition(":")
     server = http.server.ThreadingHTTPServer((host, int(port)), exporter.handler())
+    # as the first process of a container it would ignore SIGTERM and be killed after the grace period
+    signal.signal(signal.SIGTERM, lambda *arguments: sys.exit(0))
     threading.Thread(target=exporter.forever, daemon=True).start()
     print("serving /metrics on %s:%s, reading %s every %d s" % (host or "*", port, base, exporter.interval), flush=True)
     server.serve_forever()
