@@ -707,36 +707,37 @@ def server():
     # Written by the backup scripts of midpoint-ansible into node_exporter's textfile directory.
     # A server without them shows no data here.
     board.row("Backups")
+    # eight tiles in two rows of four: the backups and the log above, the restore test below; narrower tiles cut their titles
     database_age = "time() - %s" % m("midpoint_backup_last_success_timestamp_seconds", HOST + ',part="database"')
     home_age = "time() - %s" % m("midpoint_backup_last_success_timestamp_seconds", HOST + ',part="home"')
     log_age = "time() - (%s > 0)" % m("midpoint_backup_wal_archived_timestamp_seconds", HOST)
     old_backup = steps(26 * 3600, WARNING, 50 * 3600, CRITICAL)
     board.add(stat("Newest database backup", database_age, unit="dtdurations", decimals=0, thresholds=old_backup,
                    description="Age of the newest backup of the database that is in the repository (pgBackRest). One is made every night; "
-                               "the alert comes at 26 hours."), 3, 4)
+                               "the alert comes at 26 hours."), 6, 4)
     board.add(stat("Newest keystore backup", home_age, unit="dtdurations", decimals=0, thresholds=old_backup,
                    description="Age of the newest snapshot of the midPoint home (restic): the keystore, config.xml and what else is there. "
-                               "Without the keystore the encrypted values in a restored database cannot be read."), 3, 4)
+                               "Without the keystore the encrypted values in a restored database cannot be read."), 6, 4)
     board.add(stat("Log last shipped", log_age, unit="dtdurations", decimals=0, thresholds=steps(1800, WARNING, 7200, CRITICAL),
                    description="How long ago PostgreSQL last sent a segment of its write-ahead log to the repository. It is what a restore "
-                               "right now would lose; with the default settings it stays under five minutes."), 3, 4)
+                               "right now would lose; with the default settings it stays under five minutes."), 6, 4)
     board.add(stat("Log waiting", m("midpoint_backup_wal_pending_files", HOST), thresholds=steps(3, WARNING, 20, CRITICAL),
                    description="Finished segments of the write-ahead log that have not been sent yet. More than a few means the repository "
-                               "cannot be reached, and they take space next to the database."), 3, 4)
+                               "cannot be reached, and they take space next to the database."), 6, 4)
     board.add(stat("Restore test", m("midpoint_backup_restore_test_success", HOST),
                    mappings=mapping({1: ("passed", GOOD), 0: ("FAILED", CRITICAL)}),
                    description="Result of the last restore test: the newest backup restored aside, opened by PostgreSQL, checked, and the "
-                               "keystore compared with the keys the database names."), 3, 4)
+                               "keystore compared with the keys the database names."), 6, 4)
     board.add(stat("Last passed", "time() - %s" % m("midpoint_backup_restore_test_last_success_timestamp_seconds", HOST),
                    unit="dtdurations", decimals=0, thresholds=steps(8 * 86400, WARNING),
-                   description="How long ago a restore test last passed. It runs every week."), 3, 4)
+                   description="How long ago a restore test last passed. It runs every week."), 6, 4)
     board.add(stat("Database back in", m("midpoint_backup_restore_test_restore_seconds", HOST), unit="dtdurations", decimals=0,
                    description="How long the last restore test took to fetch the backup and replay the log until PostgreSQL opened: "
-                               "the part of a recovery that grows with the database."), 3, 4)
+                               "the part of a recovery that grows with the database."), 6, 4)
     board.add(stat("A restore would have lost", m("midpoint_backup_restore_test_data_age_seconds", HOST), unit="dtdurations", decimals=0,
                    thresholds=steps(1800, WARNING),
                    description="At the last restore test: how much older than the start of the test the newest change in the restored "
-                               "database was."), 3, 4)
+                               "database was."), 6, 4)
     board.add(timeseries("Age of the newest backup", [(database_age, "database"), (home_age, "midPoint home")], unit="dtdurations", fill=0,
                          description="A saw: it climbs for a day and drops when the night's backup lands. A tooth that keeps climbing "
                                      "is a night without a backup."), 12, 7)
