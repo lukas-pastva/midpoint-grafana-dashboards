@@ -175,6 +175,11 @@ class Exporter:
             self.text = "\n".join(lines) + "\n"
         return problem
 
+    def pause(self, problem):
+        """Seconds until the next reading: sooner after one that failed. In Kubernetes the first
+        reading of a new pod is often refused, until the network policies have learned of the pod."""
+        return min(self.interval, 15) if problem else self.interval
+
     def forever(self):
         was = None
         while True:
@@ -183,7 +188,7 @@ class Exporter:
             if said != was:              # the state changed: one line, not one a minute
                 print("reading failed: " + said if said else "reading the API works", flush=True)
                 was = said
-            time.sleep(self.interval)
+            time.sleep(self.pause(problem))
 
     def handler(self):
         exporter = self

@@ -820,10 +820,12 @@ SEVERITIES = {2: ("critical", CRITICAL), 1: ("warning", WARNING)}
 # The automation next to the midPoints (Ascender or AWX), from exporters/automation_exporter.py.
 # Its counts are what the database holds: they grow by one with every run and drop when old jobs
 # are cleaned up. So a number of runs in a stretch of time is the growth added up minute by
-# minute, drops left out. These series are not about one midPoint and carry no label of one.
+# minute, drops left out. The last value is held for ten minutes and taken by automation, not by
+# pod: a run that ends while the exporter's pod is being replaced is counted when the new one
+# reports. These series are not about one midPoint and carry no label of one.
 def runs(labels="", by="", stretch=RANGE):
-    series = "automation_runs%s" % ("{%s}" % labels if labels else "")
-    return "sum%s (sum_over_time(clamp_min(%s - %s offset 1m, 0)%s))" % (" by (%s)" % by if by else "", series, series, stretch)
+    held = "max by (job, namespace, kind, template, status) (last_over_time(automation_runs%s[10m]%%s))" % ("{%s}" % labels if labels else "")
+    return "sum%s (sum_over_time(clamp_min(%s - %s, 0)%s))" % (" by (%s)" % by if by else "", held % "", held % " offset 1m", stretch)
 
 
 RUN_FAILED = 'status=~"failed|error"'

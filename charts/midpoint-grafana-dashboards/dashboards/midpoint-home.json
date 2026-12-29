@@ -2523,7 +2523,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum (sum_over_time(clamp_min(automation_runs{kind=\"playbook\"} - automation_runs{kind=\"playbook\"} offset 1m, 0)[$__range:1m])) or sum(automation_up) * 0",
+          "expr": "sum (sum_over_time(clamp_min(max by (job, namespace, kind, template, status) (last_over_time(automation_runs{kind=\"playbook\"}[10m])) - max by (job, namespace, kind, template, status) (last_over_time(automation_runs{kind=\"playbook\"}[10m] offset 1m)), 0)[$__range:1m])) or sum(automation_up) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2535,7 +2535,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum (sum_over_time(clamp_min(automation_runs{kind=\"workflow\"} - automation_runs{kind=\"workflow\"} offset 1m, 0)[$__range:1m])) or sum(automation_up) * 0",
+          "expr": "sum (sum_over_time(clamp_min(max by (job, namespace, kind, template, status) (last_over_time(automation_runs{kind=\"workflow\"}[10m])) - max by (job, namespace, kind, template, status) (last_over_time(automation_runs{kind=\"workflow\"}[10m] offset 1m)), 0)[$__range:1m])) or sum(automation_up) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2600,7 +2600,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum (sum_over_time(clamp_min(automation_runs{status=~\"failed|error\"} - automation_runs{status=~\"failed|error\"} offset 1m, 0)[$__range:1m])) or sum(automation_up) * 0",
+          "expr": "sum (sum_over_time(clamp_min(max by (job, namespace, kind, template, status) (last_over_time(automation_runs{status=~\"failed|error\"}[10m])) - max by (job, namespace, kind, template, status) (last_over_time(automation_runs{status=~\"failed|error\"}[10m] offset 1m)), 0)[$__range:1m])) or sum(automation_up) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2668,7 +2668,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (kind, template) (sum_over_time(clamp_min(automation_runs - automation_runs offset 1m, 0)[$__range:1m]))",
+          "expr": "sum by (kind, template) (sum_over_time(clamp_min(max by (job, namespace, kind, template, status) (last_over_time(automation_runs[10m])) - max by (job, namespace, kind, template, status) (last_over_time(automation_runs[10m] offset 1m)), 0)[$__range:1m]))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2680,7 +2680,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum by (kind, template) (sum_over_time(clamp_min(automation_runs{status=~\"failed|error\"} - automation_runs{status=~\"failed|error\"} offset 1m, 0)[$__range:1m]))",
+          "expr": "sum by (kind, template) (sum_over_time(clamp_min(max by (job, namespace, kind, template, status) (last_over_time(automation_runs{status=~\"failed|error\"}[10m])) - max by (job, namespace, kind, template, status) (last_over_time(automation_runs{status=~\"failed|error\"}[10m] offset 1m)), 0)[$__range:1m]))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2692,7 +2692,7 @@
         },
         {
           "refId": "C",
-          "expr": "sum by (kind, template) (sum_over_time(clamp_min(automation_runs{status=\"canceled\"} - automation_runs{status=\"canceled\"} offset 1m, 0)[$__range:1m]))",
+          "expr": "sum by (kind, template) (sum_over_time(clamp_min(max by (job, namespace, kind, template, status) (last_over_time(automation_runs{status=\"canceled\"}[10m])) - max by (job, namespace, kind, template, status) (last_over_time(automation_runs{status=\"canceled\"}[10m] offset 1m)), 0)[$__range:1m]))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2943,7 +2943,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (status) (sum_over_time(clamp_min(automation_runs - automation_runs offset 1m, 0)[1d:1m] offset -1d))",
+          "expr": "sum by (status) (sum_over_time(clamp_min(max by (job, namespace, kind, template, status) (last_over_time(automation_runs[10m])) - max by (job, namespace, kind, template, status) (last_over_time(automation_runs[10m] offset 1m)), 0)[1d:1m] offset -1d))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"

@@ -211,6 +211,11 @@ class ExporterTest(unittest.TestCase):
         self.fake.broken = False
         self.assertEqual(value(self.text(), "automation_up"), 1)
 
+    def test_after_a_failed_reading_the_next_one_comes_sooner(self):
+        self.assertEqual(self.exporter.pause(None), 60)
+        self.assertEqual(self.exporter.pause(RuntimeError("refused")), 15)
+        self.assertEqual(exporter.Exporter(self.collector, interval=5).pause(RuntimeError("refused")), 5)
+
     def test_a_refused_token_is_down_not_zero_runs(self):
         refused = exporter.Exporter(exporter.Collector(exporter.Api(self.fake.url, "wrong")))
         refused.once()
