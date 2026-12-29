@@ -2,6 +2,7 @@
 """Generates the Grafana dashboards for midPoint from the definitions below.
 
     python3 generate.py            writes dashboards/*.json and the copies inside the Helm chart
+                                   (dashboards, alert rules, the automation exporter)
     python3 generate.py --check    fails if the files on disk differ from what would be written
 
 The dashboards read the metrics of midpoint-exporter (https://github.com/lukas-pastva/midpoint-exporter).
@@ -15,6 +16,9 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent
 OUT = ROOT / "dashboards"
 CHART = ROOT / "charts" / "midpoint-grafana-dashboards"
+# Files the chart carries a copy of, besides the dashboards: (the one to edit, its copy in the chart).
+COPIES = [(ROOT / "alerts" / "midpoint.rules.yml", CHART / "rules" / "midpoint.rules.yml"),
+          (ROOT / "exporters" / "automation_exporter.py", CHART / "files" / "automation_exporter.py")]
 
 DS = {"type": "prometheus", "uid": "${datasource}"}
 
@@ -813,6 +817,18 @@ def about(series):
 SEVERITIES = {2: ("critical", CRITICAL), 1: ("warning", WARNING)}
 
 
+# The automation next to the midPoints (Ascender or AWX), from exporters/automation_exporter.py.
+# Its counts are what the database holds: they grow by one with every run and drop when old jobs
+# are cleaned up. So a number of runs in a stretch of time is the growth added up minute by
+# minute, drops left out. These series are not about one midPoint and carry no label of one.
+def runs(labels="", by="", stretch=RANGE):
+    series = "automation_runs%s" % ("{%s}" % labels if labels else "")
+    return "sum%s (sum_over_time(clamp_min(%s - %s offset 1m, 0)%s))" % (" by (%s)" % by if by else "", series, series, stretch)
+
+
+RUN_FAILED = 'status=~"failed|error"'
+
+
 def home():
     board = Board("midpoint-home", "midPoint / Home",
                   "The page to keep open: is anything wrong right now, what happened lately, can we recover, are we running out of "
@@ -938,6 +954,47 @@ def home():
                        SEVERITIES,
                        description="When each alert was firing; the names are without the Midpoint they all begin with. Alerts that "
                                    "fire together usually have one cause."), 24, 7)
+
+    board.row("What the automation did")
+    automation = ("From Ascender or AWX, through the automation exporter of this repository; without it the row stays empty. "
+                  "It is about the whole automation, whichever midPoints are chosen above. ")
+    board.add(stat("Automation", "min(automation_up)", mappings=mapping({1: ("UP", GOOD), 0: ("DOWN", CRITICAL)}), colour="background",
+                   description=automation + "UP: the exporter could read its API a moment ago."), 3, 4)
+    board.add(stat("Waiting for approval", "sum(automation_approvals_pending)", thresholds=steps(1, WARNING, base="text"),
+                   description="Workflows that stopped before a change and wait for a person to approve or deny it. "
+                               "Somebody has to open the automation and decide; an approval that waits too long expires."), 4, 4)
+    board.add(stat("Waiting since", "time() - min(automation_approval_oldest_pending_timestamp_seconds)", unit="dtdurations", decimals=0,
+                   no_value="nothing waits", thresholds=steps(1800, WARNING, base="text"),
+                   description="How long the oldest approval has been waiting."), 4, 4)
+    board.add(stat("Running now", "sum(automation_active_runs)",
+                   description="Playbooks and workflows that are running or waiting for their turn. A workflow and the playbook "
+                               "it runs count as two."), 3, 4)
+    # zero while the exporter is there and nothing has run; nothing at all without the exporter
+    none_yet = " or sum(automation_up) * 0"
+    board.add(stat("Runs", [(runs('kind="playbook"') + none_yet, "playbooks"), (runs('kind="workflow"') + none_yet, "workflows")],
+                   text="value_and_name", decimals=0,
+                   description="Runs that ended in the time range, however they ended. A workflow that plans, waits for an approval "
+                               "and then acts is one workflow and two playbooks. Runs from before the exporter started are not counted."), 6, 4)
+    board.add(stat("Failed", runs(RUN_FAILED) + none_yet, thresholds=steps(1, WARNING, base="text"), decimals=0,
+                   description="Playbooks and workflows that ended with a failure or an error in the time range. A denied approval "
+                               "fails its workflow, and a failed playbook fails the workflow it ran in: one cause can be two here."), 4, 4)
+    board.add(table("Playbooks and workflows", [
+        ("Runs", runs(by="kind, template"), {"width": 70}),
+        ("Failed", runs(RUN_FAILED, by="kind, template"), {"thresholds": steps(1, WARNING, base="text"), "width": 75}),
+        ("Canceled", runs('status="canceled"', by="kind, template"), {"width": 85}),
+        ("Last run", "max by (kind, template) (automation_template_last_run_timestamp_seconds) * 1000", {"unit": "dateTimeFromNow", "width": 130}),
+        ("Last result", "max by (kind, template) (automation_template_last_run_failed)",
+         {"mappings": mapping({0: ("ok", "text"), 1: ("failed", CRITICAL)}), "width": 95}),
+    ], key=[("template", "Name"), ("kind", "Kind", 95)], sort=("Runs", True), compact=True, no_data="No automation reports here.",
+        description=automation + "Runs, failed and canceled are counted over the time range; the last run is the last one ever. "
+                                 "The playbook that runs most is the one to make faster or to let run by itself; "
+                                 "the one that never runs is a runbook nobody has needed, or one nobody trusts."), 14, 8)
+    board.add(timeseries("Runs per day", [(runs(by="status", stretch="[1d:1m] offset -1d"), "{{status}}")],
+                         bars=True, stack=True, step="1d", decimals=0, soft_max=4, no_data="No run in this time range.",
+                         overrides=[{"matcher": {"id": "byName", "options": name},
+                                     "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": colour}}]}
+                                    for name, colour in [("successful", GOOD), ("failed", CRITICAL), ("error", SERIOUS), ("canceled", NEUTRAL)]],
+                         description="Playbooks and workflows that ended in each day (UTC), by how they ended."), 10, 8)
 
     # Written by the backup scripts of midpoint-ansible; a midPoint whose server does not report its backups is not in these.
     board.row("Can we recover")
@@ -1107,9 +1164,8 @@ def main():
         stale = [str(folder / name) for folder in targets_ for name, content in files.items()
                  if not (folder / name).exists() or (folder / name).read_text(encoding="utf-8") != content]
         stale += [str(path) for folder in targets_ for path in folder.glob("*.json") if path.name not in files]
-        rules = (ROOT / "alerts" / "midpoint.rules.yml").read_text(encoding="utf-8")
-        if (CHART / "rules" / "midpoint.rules.yml").read_text(encoding="utf-8") != rules:
-            stale.append(str(CHART / "rules" / "midpoint.rules.yml"))
+        stale += [str(copy) for source, copy in COPIES
+                  if not copy.exists() or copy.read_text(encoding="utf-8") != source.read_text(encoding="utf-8")]
         if stale:
             sys.exit("out of date, run generate.py: " + ", ".join(stale))
         print("up to date: %d dashboards" % len(files))
@@ -1120,8 +1176,9 @@ def main():
             path.unlink()
         for name, content in files.items():
             (folder / name).write_text(content, encoding="utf-8")
-    (CHART / "rules").mkdir(exist_ok=True)
-    shutil.copyfile(ROOT / "alerts" / "midpoint.rules.yml", CHART / "rules" / "midpoint.rules.yml")
+    for source, copy in COPIES:
+        copy.parent.mkdir(exist_ok=True)
+        shutil.copyfile(source, copy)
     for name, content in files.items():
         print("%-40s %3d panels" % (name, content.count('"gridPos"')))
 

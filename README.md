@@ -29,6 +29,7 @@ reads top to bottom, most urgent first:
 | Firing now | The warning and critical alerts that fire: which midPoint, which alert, about what (the resource, task, node, file system, collector or part of the backup) and since when |
 | midPoints | One row per midPoint, those with alerts first: status, alerts, availability, incidents, restarts, version, uptime, the fullest disk, the age of the newest backup, the last restore test. A click opens the other dashboards for that midPoint |
 | Incidents in the time range | Time in incident, average length, alerts fired by severity, restarts; incidents per day; which alerts fired how many times and for how long; when each was firing |
+| What the automation did | For Ascender or AWX next to the midPoints: approvals that wait for a person and since when, what runs now, runs of playbooks and workflows in the time range and how many failed, per day and per playbook with its last run. See [The automation exporter](#the-automation-exporter) |
 | Can we recover | midPoints with backups, the oldest newest backup, the write-ahead log, failed restore tests, and what the last restore tests measured: how long the database took to come back and how much a restore would lose |
 | Are we running out of room | The fullest file systems of the servers and the fullest pool of each midPoint |
 | Does the monitoring work | The stalest data, failing collectors, notifications Alertmanager sent and those it could not deliver |
@@ -51,12 +52,50 @@ How it counts:
   during the time range is measured from then on.
 - **Notifications** come from Alertmanager's own metrics, if it is scraped into the same
   Prometheus, and are about all its alerts, not only those about midPoint.
+- **Runs of the automation** come from the automation exporter below and are about the whole
+  automation, whichever midPoints are chosen. A workflow that plans, waits for an approval and
+  then acts is one workflow and two playbooks; a denied approval fails its workflow.
 
 Your own links go to the top of the page, in front of the menu of dashboards: with the chart
 through `home.links` (below), by hand in the settings of the dashboard. To make the page the first
 thing Grafana shows, set `home_page = /d/midpoint-home` in the section `[users]` of `grafana.ini`
 (with the Grafana chart: `grafana.ini.users.home_page`). On a wall screen, add `?kiosk` to the
 address.
+
+### The automation exporter
+
+Ascender and AWX have metrics of their own at `/api/v2/metrics`. They count everything that has a
+status together: on the installation this was built on, "37 successful" was 14 playbooks, 2
+workflows, 2 approvals and 19 updates of the project from git, and no template has a name there.
+So the row *What the automation did* reads a small exporter instead,
+[`exporters/automation_exporter.py`](exporters/automation_exporter.py): one Python script,
+standard library only, that asks the API what the row needs.
+
+| Series | Meaning |
+|---|---|
+| `automation_runs{kind, template, status}` | Runs of a playbook (`kind="playbook"`) or a workflow that ended `successful`, `failed`, `error` or `canceled`, as the database holds them. Every template has all four from the start, at zero |
+| `automation_template_last_run_timestamp_seconds`, `automation_template_last_run_failed` | When the last run of a template ended, and whether it failed |
+| `automation_active_runs{kind}` | Running or waiting for their turn |
+| `automation_approvals_pending`, `automation_approval_oldest_pending_timestamp_seconds` | Approvals a person has to give, and since when the oldest waits |
+| `automation_up`, `automation_info{version}`, `automation_last_reading_timestamp_seconds`, `automation_reading_duration_seconds` | The exporter's own state |
+
+- **It reads and never writes.** Give it the token of a user who is a *system auditor*, created
+  with the scope *read*: such a token can see every template, job and approval and can start or
+  change nothing.
+- **The counts are those of the database**, so they survive a restart of the exporter, and they
+  drop when old jobs are cleaned up. The dashboard adds up their growth minute by minute and
+  leaves the drops out; `increase()` would take a drop for a reset and count the rest again.
+- **It is cheap on the API**: six requests a reading, plus four per template that has run since
+  the last one. While the API does not answer, it keeps serving the last counts with
+  `automation_up 0`, so the runs made meanwhile are counted once it is back.
+
+```bash
+AUTOMATION_URL=https://ascender.example.com AUTOMATION_TOKEN=... python3 exporters/automation_exporter.py
+curl -s localhost:9741/metrics
+```
+
+With the chart: `automation.enabled`, `automation.url` and `automation.existingSecret` (below).
+Without it the row stays empty and nothing else changes.
 
 ## Several midPoints
 
@@ -121,6 +160,11 @@ helm install midpoint-dashboards ./charts/midpoint-grafana-dashboards -n monitor
 | `dashboards.label`, `dashboards.labelValue` | `grafana_dashboard`, `"1"` | What the sidecar selects ConfigMaps by |
 | `dashboards.folder` | `midPoint` | Grafana folder, passed as the annotation `dashboards.folderAnnotation`. It needs `sidecar.dashboards.folderAnnotation: grafana_folder` and `sidecar.dashboards.provider.foldersFromFilesStructure: true` in the Grafana chart; without them the dashboards land in the default folder |
 | `home.links` | `[]` | Links at the top of *midPoint / Home*, a list of `title`, `url` and optionally `icon` and `tooltip`: the midPoints themselves, the automation, the runbooks. Each opens in a new tab |
+| `automation.enabled` | `false` | Runs the automation exporter next to the dashboards: a Deployment of the stock `python` image with the script from a ConfigMap, a Service and a `ServiceMonitor` |
+| `automation.url` | | Base URL of Ascender or AWX as the pod reaches it, for example `http://ascender-app-service.ascender.svc` |
+| `automation.existingSecret`, `automation.secretKey` | , `token` | The Secret with the API token of a system auditor, and its key |
+| `automation.interval` | `60` | Seconds between two readings of the API |
+| `automation.serviceMonitor.enabled`, `.labels` | `true`, `{}` | Needs the Prometheus Operator; without it scrape the Service on port 9741 |
 | `rules.enabled` | `true` | Needs the Prometheus Operator |
 | `rules.labels` | `{}` | Labels your Prometheus selects rules by, for example `release: kube-prometheus-stack` |
 | `rules.disabled` | `[]` | Alerts to leave out, by name |
@@ -237,22 +281,25 @@ python3 tools/check.py             # structure: ids, grid, every query selects t
 python3 tools/check.py --prometheus http://localhost:9090   # send every query to a Prometheus
 promtool check rules alerts/midpoint.rules.yml
 promtool test rules alerts/midpoint.rules.test.yml
+python3 -m unittest discover -s exporters     # the automation exporter, against a made-up API
 ```
 
 ## What has been tested
 
 | Check | Result |
 |---|---|
-| Structure of the dashboards (`tools/check.py`) | 8 dashboards, 166 panels, 255 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *Home* and *All instances*, the filtered ones; the two about Alertmanager's notifications aside) and the data source variable |
-| Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 255 sent for each of the three, none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 33 of *Server*, which it has no metrics for; for the midPoint on the plain server all 33 of *Server* return data, the 11 of its *Backups* row included. Of the 44 of *Home* four return nothing while no alert fires: the two of *Firing now* and the two charts, which are empty at a single moment |
+| Structure of the dashboards (`tools/check.py`) | 8 dashboards, 174 panels, 268 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *Home* and *All instances*, the filtered ones; the two about Alertmanager's notifications and the thirteen about the automation aside) and the data source variable |
+| Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 268 sent for each of the three, none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 33 of *Server*, which it has no metrics for; for the midPoint on the plain server all 33 of *Server* return data, the 11 of its *Backups* row included. Of the 57 of *Home* four return nothing while no alert fires: the two of *Firing now* and the two charts, which are empty at a single moment; the thirteen about the automation return nothing where its exporter does not run |
 | The dashboards in Grafana 13.4, looked at panel by panel with that data | All seven render (*Server* for the midPoint on the plain server, the only one with such metrics). Looking found what the query check could not: state timelines that were grey because Grafana ignores value mappings when the colour comes from thresholds, a tile that showed two values because `X or vector(0)` returns both, tables wider than their panel, titles cut off in narrow tiles (again in the *Backups* row of *Server*, now two rows of four), tasks with a five-second interval shown as a minute late. All fixed. On *Server* it found names of file systems cut to "/opt/midpoi…" (Grafana sizes them by the bar) and a CD drive among the disks. |
 | The filters on *All instances*: environment narrowed to one value, the link from a row to the dashboards of that midPoint | The tiles, the table and the charts follow the filter; the link opens the chosen dashboard for that midPoint |
 | *Home* in Grafana 13.4 with that data, at two moments: now, with nothing firing, and with the time range ended in the minutes when a test server's disk was 92 % full | Now: ALL CLEAR, three midPoints up, six incidents in seven days that took an hour together, ten minutes on average; the numbers agree with what Prometheus returns for the same queries. Then: CRITICAL, one critical and one warning in *Firing now* with the file system they are about, that midPoint first in the table with its disk in red. Looking found: titles cut off in six narrow tiles, headers cut off by the filter icons, the bars of two midPoints in red and green (Grafana's palette, and the colours of bad and good), a legend entry made of the text for an empty panel, and an alert of the last minutes missing from the timeline because it was drawn a step late. All fixed |
+| The automation exporter: unit tests against a made-up API (`exporters/test_automation_exporter.py`), and its collector run once against the API of Ascender 25.7.3, reading only | 14 tests pass. Against Ascender: six playbooks and two workflows found, 16 and 6 runs, the same numbers by result as its database holds (Ascender's own metrics say 46 for the same moment, with approvals and project updates in); 38 requests for the first reading, 6 for the next |
 | The alert rules: `promtool check rules`, and unit tests of fourteen scenarios (`alerts/midpoint.rules.test.yml`) | 35 rules valid, tests pass; loaded by the Prometheus Operator from the chart's `PrometheusRule` |
 | The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the dashboards into the folder, Prometheus loaded the rules. With `home.links` set, the rendered *Home* equals the generated one in everything but its links, and the other dashboards are untouched |
 
 Not tested: more than three midPoints (ten lines in a chart read differently from three), a midPoint
-cluster of several nodes and Grafana older than 13. Of the alerts, five have fired on real data:
+cluster of several nodes, Grafana older than 13, and the automation exporter against AWX (it was
+built on Ascender, AWX's fork; the API calls it makes are the same in both). Of the alerts, five have fired on real data:
 `MidpointExporterLoginRefused`, for a midPoint whose exporter account had no password yet;
 `MidpointHostDiskUsageHigh` then `MidpointHostDiskAlmostFull`, when the 3 GB file system of the
 midPoint home on a test server was filled to 87 % and then 93 % on purpose (both fired after their

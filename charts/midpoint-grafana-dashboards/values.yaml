@@ -27,6 +27,39 @@ home:
   #   icon: doc
   #   tooltip: What to do when an alert fires
 
+automation:
+  # The row "Automation" of "midPoint / Home": how many times each playbook and workflow of
+  # Ascender or AWX ran and how it ended, what runs now, what waits for a person's approval.
+  # Those numbers come from a small exporter (exporters/automation_exporter.py, one Python
+  # script, standard library only) that this switch runs next to the dashboards. It only reads:
+  # give it the token of a system auditor, with the scope read.
+  enabled: false
+  # Base URL of Ascender or AWX, as the pod reaches it, e.g. http://ascender-app-service.ascender.svc
+  url: ""
+  # The Secret that holds the API token, and its key.
+  existingSecret: ""
+  secretKey: token
+  # Seconds between two readings of the API.
+  interval: 60
+  # true: do not verify the TLS certificate of the API.
+  insecure: false
+  image:
+    repository: python
+    tag: "3.13-alpine"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 5m
+      memory: 32Mi
+    limits:
+      memory: 96Mi
+  podLabels: {}
+  serviceMonitor:
+    # Needs the Prometheus Operator. Without it, scrape the Service on port 9741 yourself.
+    enabled: true
+    interval: 1m
+    labels: {}
+
 rules:
   # A PrometheusRule with the alerts. Needs the Prometheus Operator.
   enabled: true

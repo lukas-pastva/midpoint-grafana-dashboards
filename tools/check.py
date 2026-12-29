@@ -26,8 +26,8 @@ sys.path.insert(0, str(ROOT))
 import generate  # noqa: E402  the selectors and the group labels are defined there
 
 # Series that are not about a midPoint and so cannot select one: the home page asks Alertmanager
-# whether its notifications get through.
-NOT_A_MIDPOINT = ("alertmanager_",)
+# whether its notifications get through, and the automation what it ran.
+NOT_A_MIDPOINT = ("alertmanager_", "automation_")
 
 
 def problems_of(path, board):

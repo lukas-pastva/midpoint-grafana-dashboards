@@ -2224,7 +2224,7 @@
     },
     {
       "type": "row",
-      "title": "Can we recover",
+      "title": "What the automation did",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -2234,6 +2234,849 @@
         "y": 35
       },
       "id": 17
+    },
+    {
+      "type": "stat",
+      "title": "Automation",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(automation_up)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "description": "From Ascender or AWX, through the automation exporter of this repository; without it the row stays empty. It is about the whole automation, whichever midPoints are chosen above. UP: the exporter could read its API a moment ago.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "–",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "UP",
+                  "color": "#0aac23",
+                  "index": 0
+                },
+                "0": {
+                  "text": "DOWN",
+                  "color": "#dc3c3d",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 0,
+        "y": 36
+      },
+      "id": 18
+    },
+    {
+      "type": "stat",
+      "title": "Waiting for approval",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(automation_approvals_pending)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "description": "Workflows that stopped before a change and wait for a person to approve or deny it. Somebody has to open the automation and decide; an approval that waits too long expires.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "–",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 3,
+        "y": 36
+      },
+      "id": 19
+    },
+    {
+      "type": "stat",
+      "title": "Waiting since",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - min(automation_approval_oldest_pending_timestamp_seconds)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "description": "How long the oldest approval has been waiting.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dtdurations",
+          "noValue": "nothing waits",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 1800
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 7,
+        "y": 36
+      },
+      "id": 20
+    },
+    {
+      "type": "stat",
+      "title": "Running now",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(automation_active_runs)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "description": "Playbooks and workflows that are running or waiting for their turn. A workflow and the playbook it runs count as two.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "–",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 11,
+        "y": 36
+      },
+      "id": 21
+    },
+    {
+      "type": "stat",
+      "title": "Runs",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum (sum_over_time(clamp_min(automation_runs{kind=\"playbook\"} - automation_runs{kind=\"playbook\"} offset 1m, 0)[$__range:1m])) or sum(automation_up) * 0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "playbooks"
+        },
+        {
+          "refId": "B",
+          "expr": "sum (sum_over_time(clamp_min(automation_runs{kind=\"workflow\"} - automation_runs{kind=\"workflow\"} offset 1m, 0)[$__range:1m])) or sum(automation_up) * 0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "workflows"
+        }
+      ],
+      "description": "Runs that ended in the time range, however they ended. A workflow that plans, waits for an approval and then acts is one workflow and two playbooks. Runs from before the exporter started are not counted.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "–",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 14,
+        "y": 36
+      },
+      "id": 22
+    },
+    {
+      "type": "stat",
+      "title": "Failed",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum (sum_over_time(clamp_min(automation_runs{status=~\"failed|error\"} - automation_runs{status=~\"failed|error\"} offset 1m, 0)[$__range:1m])) or sum(automation_up) * 0",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "description": "Playbooks and workflows that ended with a failure or an error in the time range. A denied approval fails its workflow, and a failed playbook fails the workflow it ran in: one cause can be two here.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "–",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 36
+      },
+      "id": 23
+    },
+    {
+      "type": "table",
+      "title": "Playbooks and workflows",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kind, template) (sum_over_time(clamp_min(automation_runs - automation_runs offset 1m, 0)[$__range:1m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (kind, template) (sum_over_time(clamp_min(automation_runs{status=~\"failed|error\"} - automation_runs{status=~\"failed|error\"} offset 1m, 0)[$__range:1m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (kind, template) (sum_over_time(clamp_min(automation_runs{status=\"canceled\"} - automation_runs{status=\"canceled\"} offset 1m, 0)[$__range:1m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "expr": "max by (kind, template) (automation_template_last_run_timestamp_seconds) * 1000",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "E",
+          "expr": "max by (kind, template) (automation_template_last_run_failed)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "template": "Name",
+              "kind": "Kind",
+              "Value #A": "Runs",
+              "Value #B": "Failed",
+              "Value #C": "Canceled",
+              "Value #D": "Last run",
+              "Value #E": "Last result"
+            },
+            "indexByName": {
+              "template": 0,
+              "kind": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5,
+              "Value #E": 6
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false,
+            "minWidth": 50,
+            "wrapHeaderText": true
+          },
+          "noValue": "No automation reports here.",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kind"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Runs"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "#fbb315",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Canceled"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last run"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last result"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "ok",
+                        "color": "text",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "failed",
+                        "color": "#dc3c3d",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Runs",
+            "desc": true
+          }
+        ]
+      },
+      "description": "From Ascender or AWX, through the automation exporter of this repository; without it the row stays empty. It is about the whole automation, whichever midPoints are chosen above. Runs, failed and canceled are counted over the time range; the last run is the last one ever. The playbook that runs most is the one to make faster or to let run by itself; the one that never runs is a runbook nobody has needed, or one nobody trusts.",
+      "gridPos": {
+        "h": 8,
+        "w": 14,
+        "x": 0,
+        "y": 40
+      },
+      "id": 24
+    },
+    {
+      "type": "timeseries",
+      "title": "Runs per day",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (sum_over_time(clamp_min(automation_runs - automation_runs offset 1m, 0)[1d:1m] offset -1d))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{status}}"
+        }
+      ],
+      "description": "Playbooks and workflows that ended in each day (UTC), by how they ended.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "axisPlacement": "auto",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "barAlignment": 1,
+            "barWidthFactor": 0.9,
+            "axisSoftMax": 4
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "decimals": 0,
+          "noValue": "No run in this time range."
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "successful"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#dc3c3d"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "error"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f18a59"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "canceled"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "1d",
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 14,
+        "y": 40
+      },
+      "id": 25
+    },
+    {
+      "type": "row",
+      "title": "Can we recover",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 48
+      },
+      "id": 26
     },
     {
       "type": "stat",
@@ -2294,9 +3137,9 @@
         "h": 4,
         "w": 4,
         "x": 0,
-        "y": 36
+        "y": 49
       },
-      "id": 18
+      "id": 27
     },
     {
       "type": "stat",
@@ -2366,9 +3209,9 @@
         "h": 4,
         "w": 4,
         "x": 4,
-        "y": 36
+        "y": 49
       },
-      "id": 19
+      "id": 28
     },
     {
       "type": "stat",
@@ -2438,9 +3281,9 @@
         "h": 4,
         "w": 4,
         "x": 8,
-        "y": 36
+        "y": 49
       },
-      "id": 20
+      "id": 29
     },
     {
       "type": "stat",
@@ -2505,9 +3348,9 @@
         "h": 4,
         "w": 4,
         "x": 12,
-        "y": 36
+        "y": 49
       },
-      "id": 21
+      "id": 30
     },
     {
       "type": "stat",
@@ -2569,9 +3412,9 @@
         "h": 4,
         "w": 4,
         "x": 16,
-        "y": 36
+        "y": 49
       },
-      "id": 22
+      "id": 31
     },
     {
       "type": "stat",
@@ -2637,9 +3480,9 @@
         "h": 4,
         "w": 4,
         "x": 20,
-        "y": 36
+        "y": 49
       },
-      "id": 23
+      "id": 32
     },
     {
       "type": "row",
@@ -2650,9 +3493,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 40
+        "y": 53
       },
-      "id": 24
+      "id": 33
     },
     {
       "type": "bargauge",
@@ -2729,9 +3572,9 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 41
+        "y": 54
       },
-      "id": 25
+      "id": 34
     },
     {
       "type": "bargauge",
@@ -2808,9 +3651,9 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 41
+        "y": 54
       },
-      "id": 26
+      "id": 35
     },
     {
       "type": "row",
@@ -2821,9 +3664,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 48
+        "y": 61
       },
-      "id": 27
+      "id": 36
     },
     {
       "type": "stat",
@@ -2893,9 +3736,9 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 49
+        "y": 62
       },
-      "id": 28
+      "id": 37
     },
     {
       "type": "stat",
@@ -2960,9 +3803,9 @@
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 49
+        "y": 62
       },
-      "id": 29
+      "id": 38
     },
     {
       "type": "stat",
@@ -3024,9 +3867,9 @@
         "h": 4,
         "w": 6,
         "x": 12,
-        "y": 49
+        "y": 62
       },
-      "id": 30
+      "id": 39
     },
     {
       "type": "stat",
@@ -3092,9 +3935,9 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 49
+        "y": 62
       },
-      "id": 31
+      "id": 40
     }
   ]
 }
