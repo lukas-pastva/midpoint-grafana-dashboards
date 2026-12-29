@@ -264,6 +264,79 @@ groups:
           summary: "{{ $labels.mountpoint }} on the server of midPoint {{ $labels.instance }} will be full within a day"
           description: "The file system is {{ $value | humanizePercentage }} full and, at the rate of the last 6 hours, runs out of space in less than 24 hours. Something writes more than usual: a log level left at debug, a task that fails in a loop, an audit table that is not cleaned up."
 
+  # The state of the backups of a midPoint on a plain server, written by the backup scripts of
+  # midpoint-ansible into the textfile directory of node_exporter. What they say about backups is
+  # read from the repositories, not from "the script ran". A server without those scripts has none
+  # of these series, and none of these alerts.
+  - name: midpoint-backup
+    rules:
+      - alert: MidpointBackupTooOld
+        expr: time() - midpoint_backup_last_success_timestamp_seconds{job="midpoint-host"} > 26 * 3600
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The newest backup of the {{ $labels.part }} of midPoint {{ $labels.instance }} is {{ $value | humanizeDuration }} old"
+          description: "A backup is made every night, and the last one that is in the repository is older than 26 hours. Last night's did not run or failed: the journal of midpoint-backup@full or midpoint-backup@diff on the server says which. The database (part database) and the midPoint home with the keystore (part home) are backed up one after the other and need each other."
+
+      - alert: MidpointBackupMissing
+        expr: midpoint_backup_count{job="midpoint-host"} == 0
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          summary: "There is no backup of the {{ $labels.part }} of midPoint {{ $labels.instance }}"
+          description: "The backup repository answers and holds no backup. If the server is lost now, this part is lost with it. Make a backup (midpoint-backup full on the server) and find out where the earlier ones went."
+
+      - alert: MidpointBackupRepositoryUnreachable
+        expr: midpoint_backup_repository_up{job="midpoint-host"} == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The backup repository of the {{ $labels.part }} of midPoint {{ $labels.instance }} cannot be read"
+          description: "For 30 minutes the server could not list its backups: the bucket is unreachable, its keys were revoked, or the passphrase of the repository is wrong. While this lasts no backup is made and the write-ahead log is not shipped."
+
+      # The log is what turns "last night's backup" into "five minutes ago". When it stops arriving
+      # it also piles up next to the database.
+      - alert: MidpointBackupLogNotShipped
+        expr: |
+          midpoint_backup_wal_pending_files{job="midpoint-host"} > 0
+          and time() - midpoint_backup_wal_archived_timestamp_seconds{job="midpoint-host"} > 1800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint {{ $labels.instance }}: the write-ahead log of the database is not reaching the backup repository"
+          description: "PostgreSQL has finished segments of its write-ahead log and for more than half an hour none arrived in the repository. A restore now would lose everything since then, and the unsent log takes space on the file system of the database until pgBackRest's limit drops it. The log of PostgreSQL shows the error of archive_command."
+
+      - alert: MidpointBackupRestoreTestFailed
+        expr: midpoint_backup_restore_test_success{job="midpoint-host"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The last restore test of the backups of midPoint {{ $labels.instance }} failed"
+          description: "The newest backup was restored aside and something was wrong: it could not be fetched, PostgreSQL did not open on it, the data in it is too old or damaged, or the keystore does not fit the database. Until this is understood the backups are not proven. Run midpoint-restore-test on the server (or the playbook backup-restore-test.yml) and read what it says."
+
+      - alert: MidpointBackupRestoreTestTooOld
+        expr: time() - midpoint_backup_restore_test_last_success_timestamp_seconds{job="midpoint-host"} > 8 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint {{ $labels.instance }}: no restore test of the backups has passed for more than 8 days"
+          description: "The test runs every week. It has not run, or has not passed, for longer than that; a backup nobody has restored is a hope, not a backup. See the timer midpoint-restore-test on the server."
+
+      - alert: MidpointBackupStateNotReported
+        expr: time() - node_textfile_mtime_seconds{job="midpoint-host", file=~".*midpoint_backup\\.prom"} > 1800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "midPoint {{ $labels.instance }}: the state of the backups is not being reported"
+          description: "The script that writes the state of the backups every five minutes has not written for half an hour (timer midpoint-backup-metrics on the server). The backups may be fine, but the other backup alerts are looking at old numbers."
+
   - name: midpoint-exporter
     rules:
       - alert: MidpointExporterLoginRefused

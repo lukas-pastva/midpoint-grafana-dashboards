@@ -11,7 +11,7 @@ open source identity governance and administration platform by Evolveum. They re
 | **midPoint / Identity governance** | What does midPoint manage? Users by status, resources and their availability, accounts by synchronization situation, accounts without an owner, open approvals and how long the oldest one waits, certification campaigns. |
 | **midPoint / Tasks** | Did reconciliation, import and live synchronization run, how did they end, how long did they take, which one is late? |
 | **midPoint / JVM and Tomcat** | Memory and garbage collection, CPU, threads, open files, disk, Tomcat's thread pool, connections and sessions. |
-| **midPoint / Server** | For a midPoint on a server of its own: how full are the file systems of the midPoint home and of the database, and how fast do they fill? CPU, memory, disks and network of the machine, from node_exporter. |
+| **midPoint / Server** | For a midPoint on a server of its own: how full are the file systems of the midPoint home and of the database, and how fast do they fill? CPU, memory, disks and network of the machine, from node_exporter. And the backups: how old is the newest one, does the write-ahead log keep arriving, did the last restore test pass. |
 | **midPoint / Exporter** | Is the monitoring itself healthy? Collectors, what the monitoring costs midPoint, whether midPoint accepts the exporter's login, the push queue. |
 
 The first one is about all midPoints, the other six about one. Every dashboard has the same
@@ -116,6 +116,13 @@ are starting points; installations of midPoint differ by orders of magnitude.
 | `MidpointDiskAlmostFull`, `MidpointDiskFull` | warning, critical | less than 10 %, less than 3 % of the disk is free |
 | `MidpointHostDiskUsageHigh`, `MidpointHostDiskAlmostFull` | warning, critical | a file system on the server of a midPoint is 80 %, 90 % full |
 | `MidpointHostDiskFullWithinDay` | warning | a file system on the server of a midPoint is more than half full and, at the rate of the last 6 hours, full in less than 24 hours |
+| `MidpointBackupTooOld` | warning | the newest backup of the database, or of the midPoint home, is older than 26 hours |
+| `MidpointBackupMissing` | critical | the backup repository answers and holds no backup |
+| `MidpointBackupRepositoryUnreachable` | warning | the server could not read its backup repository for 30 minutes |
+| `MidpointBackupLogNotShipped` | warning | finished segments of the database's write-ahead log wait and none has reached the repository for half an hour |
+| `MidpointBackupRestoreTestFailed` | warning | the last restore test of the backups failed |
+| `MidpointBackupRestoreTestTooOld` | warning | no restore test has passed for more than 8 days |
+| `MidpointBackupStateNotReported` | warning | the state of the backups has not been written for half an hour |
 | `MidpointRestarted` | info | the JVM of midPoint started in the last 30 minutes |
 | `MidpointExporterLoginRefused` | warning | midPoint refuses the exporter's credentials |
 | `MidpointExporterCollectorFailing` | warning | midPoint is up and accepts the login, but one part of it cannot be read |
@@ -128,6 +135,14 @@ playbook in [midpoint-ansible](https://github.com/lukas-pastva/midpoint-ansible)
 They exist because `MidpointDiskAlmostFull` sees a single file system, the one under midPoint's
 working directory, while the logs and the database, which are what fills a disk, usually have
 file systems of their own.
+
+The seven `MidpointBackup…` alerts and the *Backups* row of the *Server* dashboard are for the
+same kind of midPoint, when it is backed up by the scripts of midpoint-ansible (pgBackRest for
+the database, restic for the midPoint home with the keystore). Those scripts write what the
+backup repositories hold, and the result of a weekly restore test, into the textfile directory
+of node_exporter, so the series arrive under the job `midpoint-host` too. A server without them
+has none of these series and none of these alerts. "The backup script ran" is not what is
+measured: the age is that of the newest backup the repository lists.
 
 Every alert is per midPoint and carries its labels (`instance`, `env`, `country`, ...), so
 Alertmanager can route production differently from test. When one exporter both is scraped and
@@ -186,11 +201,11 @@ promtool test rules alerts/midpoint.rules.test.yml
 
 | Check | Result |
 |---|---|
-| Structure of the dashboards (`tools/check.py`) | 7 dashboards, 129 panels, 200 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *All instances*, the filtered ones) and the data source variable |
-| Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 200 sent for each of the three, none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 22 of *Server*, which it has no metrics for; for the midPoint on the plain server all 22 of *Server* return data |
+| Structure of the dashboards (`tools/check.py`) | 7 dashboards, 139 panels, 211 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *All instances*, the filtered ones) and the data source variable |
+| Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 211 sent for each of the three, none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 33 of *Server*, which it has no metrics for; for the midPoint on the plain server all 33 of *Server* return data, the 11 of its *Backups* row included |
 | The dashboards in Grafana 13.4, looked at panel by panel with that data | All seven render (*Server* for the midPoint on the plain server, the only one with such metrics). Looking found what the query check could not: state timelines that were grey because Grafana ignores value mappings when the colour comes from thresholds, a tile that showed two values because `X or vector(0)` returns both, tables wider than their panel, titles cut off in narrow tiles, tasks with a five-second interval shown as a minute late. All fixed On *Server* it found names of file systems cut to "/opt/midpoi…" (Grafana sizes them by the bar) and a CD drive among the disks. |
 | The filters on *All instances*: environment narrowed to one value, the link from a row to the dashboards of that midPoint | The tiles, the table and the charts follow the filter; the link opens the chosen dashboard for that midPoint |
-| The alert rules: `promtool check rules`, and unit tests of ten scenarios (`alerts/midpoint.rules.test.yml`) | 28 rules valid, tests pass; loaded by the Prometheus Operator from the chart's `PrometheusRule` |
+| The alert rules: `promtool check rules`, and unit tests of fourteen scenarios (`alerts/midpoint.rules.test.yml`) | 35 rules valid, tests pass; loaded by the Prometheus Operator from the chart's `PrometheusRule` |
 | The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the seven dashboards into the folder, Prometheus loaded the rules |
 
 Not tested: more than three midPoints (ten lines in a chart read differently from three), a midPoint
