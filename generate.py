@@ -37,6 +37,8 @@ WINDOW = "5m"
 
 # Status colours mean good or bad and nothing else. Series get Grafana's own palette.
 GOOD, WARNING, SERIOUS, CRITICAL, NEUTRAL = "#0aac23", "#fbb315", "#f18a59", "#dc3c3d", "#8e8e8e"
+# A single series that is neither good nor bad, where Grafana's palette would hand out a status colour.
+SERIES = "#5794f2"
 
 
 def m(metric, labels=""):
@@ -113,17 +115,23 @@ def stat(title, queries, unit="short", description="", thresholds=None, mappings
 
 
 def timeseries(title, queries, unit="short", description="", stack=False, minimum=0, maximum=None, decimals=None,
-               legend="list", fill=8, overrides=None, thresholds=None, soft_max=None, soft_min=None, by_name=False):
+               legend="list", fill=8, overrides=None, thresholds=None, soft_max=None, soft_min=None, by_name=False,
+               bars=False, step=None, no_data=None):
     """A trend. One unit per panel: two measures of different scale get two panels.
 
     soft_max: the top of the axis while the values stay below it. For what is zero when all is
     well: without it Grafana draws a flat zero on an axis that runs to 100.
     by_name: a series keeps its colour whichever other series are drawn. For panels that compare
     midPoints: an instance has the same colour in every panel and under every filter.
+    bars: a count per stretch of time and not a level: one bar per step, drawn after its timestamp.
+    step: the smallest step of the queries ("1d" for a bar per day).
+    no_data: what the panel says when the queries return nothing.
     """
     custom = {"drawStyle": "line", "lineWidth": 1, "fillOpacity": 30 if stack else fill, "showPoints": "never",
               "spanNulls": False, "lineInterpolation": "linear", "axisPlacement": "auto",
               "stacking": {"mode": "normal" if stack else "none", "group": "A"}}
+    if bars:
+        custom.update({"drawStyle": "bars", "barAlignment": 1, "lineWidth": 0, "fillOpacity": 85, "barWidthFactor": 0.9})
     defaults = {"unit": unit, "custom": custom, "color": {"mode": "palette-classic-by-name" if by_name else "palette-classic"}}
     if minimum is not None:
         defaults["min"] = minimum
@@ -138,11 +146,16 @@ def timeseries(title, queries, unit="short", description="", stack=False, minimu
         custom["axisSoftMax"] = soft_max
     if soft_min is not None:
         custom["axisSoftMin"] = soft_min
+    if no_data:
+        defaults["noValue"] = no_data
     calcs = ["lastNotNull", "max"] if legend == "table" else []
-    return panel("timeseries", title, description, queries,
+    made = panel("timeseries", title, description, queries,
                  fieldConfig={"defaults": defaults, "overrides": overrides or []},
                  options={"legend": {"displayMode": legend, "placement": "bottom", "showLegend": True, "calcs": calcs},
                           "tooltip": {"mode": "multi", "sort": "desc"}})
+    if step:
+        made["interval"] = step
+    return made
 
 
 def meters(title, queries, description="", thresholds=None, unit="percentunit", maximum=1, name_size=None):
@@ -163,22 +176,24 @@ def meters(title, queries, description="", thresholds=None, unit="percentunit", 
     return made
 
 
-def timeline(title, queries, states, description=""):
+def timeline(title, queries, states, description="", no_data=None):
     """A state over time, one row per series. states: {number: (text, colour)}
 
     The colour mode must not be "thresholds": with it Grafana turns numbers into threshold
     ranges before the value mappings see them, and every state gets the base colour.
     """
+    defaults = {"custom": {"fillOpacity": 85, "lineWidth": 0}, "mappings": mapping(states),
+                "color": {"mode": "fixed", "fixedColor": NEUTRAL}}
+    if no_data:
+        defaults["noValue"] = no_data
     return panel("state-timeline", title, description, queries,
-                 fieldConfig={"defaults": {"custom": {"fillOpacity": 85, "lineWidth": 0}, "mappings": mapping(states),
-                                           "color": {"mode": "fixed", "fixedColor": NEUTRAL}},
-                              "overrides": []},
+                 fieldConfig={"defaults": defaults, "overrides": []},
                  options={"mergeValues": True, "showValue": "never", "alignValue": "left", "rowHeight": 0.8,
                           "legend": {"showLegend": True, "displayMode": "list", "placement": "bottom"},
                           "tooltip": {"mode": "single"}})
 
 
-def table(title, columns, key, description="", sort=None, links=None, compact=False):
+def table(title, columns, key, description="", sort=None, links=None, compact=False, no_data=None):
     """One row per combination of the labels in `key`, one column per query.
 
     key: a label, or a list of labels and (label, header) pairs.
@@ -187,6 +202,7 @@ def table(title, columns, key, description="", sort=None, links=None, compact=Fa
     label of the result (a version, say) instead of its value.
     links: what a click on a cell of the first key column offers, a list of (title, url).
     compact: many columns: headers wrap, columns may get narrow, no filter icon in the headers.
+    no_data: what the panel says when no query returns a row (and what an empty cell shows).
     """
     keys = [(item, item, None) if isinstance(item, str) else (tuple(item) + (None,))[:3]
             for item in ([key] if isinstance(key, str) else key)]
@@ -235,10 +251,20 @@ def table(title, columns, key, description="", sort=None, links=None, compact=Fa
             "options": {"showHeader": True, "cellHeight": "sm", "footer": {"show": False}}}
     if compact:
         made["fieldConfig"]["defaults"]["custom"].update({"filterable": False, "minWidth": 50, "wrapHeaderText": True})
+    if no_data:
+        made["fieldConfig"]["defaults"]["noValue"] = no_data
     if sort:
         made["options"]["sortBy"] = [{"displayName": sort[0], "desc": sort[1]}]
     if description:
         made["description"] = description
+    return made
+
+
+def coloured(made, colours):
+    """Several values in one stat, each with its own meaning. colours: {legend: thresholds}"""
+    for name, thresholds in colours.items():
+        made["fieldConfig"]["overrides"].append({"matcher": {"id": "byName", "options": name},
+                                                 "properties": [{"id": "thresholds", "value": thresholds}]})
     return made
 
 
@@ -255,8 +281,12 @@ class Board:
     midPoints does not offer those it has nothing to show for.
     """
 
-    def __init__(self, uid, title, description, fleet=False, source="midpoint_up"):
+    def __init__(self, uid, title, description, fleet=False, source="midpoint_up", since="now-6h", menu=False):
+        """since: the time range the dashboard opens with.
+        menu: the other dashboards as one menu and not a link each, which leaves room for links of your own.
+        """
         self.uid, self.title, self.description, self.fleet, self.source = uid, title, description, fleet, source
+        self.since, self.menu = since, menu
         self.panels, self.x, self.y, self.row_height, self.last = [], 0, 0, 0, None
 
     def row(self, title):
@@ -311,12 +341,13 @@ class Board:
         return {
             "uid": self.uid, "title": self.title, "description": self.description, "tags": ["midpoint"],
             "timezone": "browser", "editable": True, "graphTooltip": 1, "refresh": "1m",
-            "time": {"from": "now-6h", "to": "now"}, "schemaVersion": 39, "version": 1,
+            "time": {"from": self.since, "to": "now"}, "schemaVersion": 39, "version": 1,
             "annotations": {"list": [{"builtIn": 1, "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "enable": True,
                                       "hide": True, "iconColor": "rgba(0, 211, 255, 1)", "name": "Annotations & Alerts",
                                       "type": "dashboard"}]},
-            "links": [{"type": "dashboards", "title": "midPoint", "tags": ["midpoint"], "asDropdown": False,
-                       "includeVars": True, "keepTime": True, "targetBlank": False, "icon": "external link"}],
+            "links": [{"type": "dashboards", "title": "Dashboards" if self.menu else "midPoint", "tags": ["midpoint"],
+                       "asDropdown": self.menu, "includeVars": True, "keepTime": not self.menu, "targetBlank": False,
+                       "icon": "external link"}],
             "templating": {"list": self.variables()},
             "panels": self.panels,
         }
@@ -747,6 +778,217 @@ def server():
     return board
 
 
+# ------------------------------------------------------------------------------------------------
+# the home page: alerts as Prometheus keeps them
+# ------------------------------------------------------------------------------------------------
+
+# The series ALERTS exists while an alert is pending or firing, with the labels of the alert. Only
+# the alerts of this repository (their names start with Midpoint) and only warnings and criticals:
+# an info alert tells something, it does not ask for anything.
+def alerts(severity="critical|warning", shifted=""):
+    return 'ALERTS{alertstate="firing",alertname=~"Midpoint.*",severity=~"%s",%s}%s' % (severity, FLEET, shifted)
+
+
+# Counted over the time range of the dashboard, a minute at a time: `[$__range:1m]`.
+RANGE = "[$__range:1m]"
+# An incident: a stretch of time in which a midPoint has at least one such alert firing. Alerts that
+# overlap on one midPoint make one incident; it starts in the minute that follows a quiet one.
+IN_INCIDENT = "count by (instance) (%s)" % alerts()
+INCIDENT_STARTED = "(%s unless count by (instance) (%s))" % (IN_INCIDENT, alerts(shifted=" offset 1m"))
+
+
+def fired(severity="critical|warning"):
+    """An alert that fires now and did not a minute ago: one per time it started firing."""
+    return "(%s unless %s)" % (alerts(severity), alerts(severity, " offset 1m"))
+
+
+# What an alert is about besides its midPoint: whichever of these labels it has.
+ABOUT = ["resource", "task", "node", "mountpoint", "collector", "part"]
+
+
+def about(series):
+    return 'label_join(%s, "what", " ", %s)' % (series, ", ".join('"%s"' % label for label in ABOUT))
+
+
+SEVERITIES = {2: ("critical", CRITICAL), 1: ("warning", WARNING)}
+
+
+def home():
+    board = Board("midpoint-home", "midPoint / Home",
+                  "The page to keep open: is anything wrong right now, what happened lately, can we recover, are we running out of "
+                  "room, and does the monitoring itself work. Everything that counts something counts over the time range chosen "
+                  "top right; the tiles in the first row show the state at its end.",
+                  fleet=True, since="now-7d", menu=True)
+    up = "max by (instance) (%s)" % fleet(m("midpoint_up"))
+    up_row = "max by (%s) (%s)" % (BY, fleet(m("midpoint_up")))
+    row = lambda expr, how="max": "%s by (%s) (%s)" % (how, BY, fleet(expr))
+    # What is known per instance only (alerts do not all carry the grouping labels) as a row of the table of midPoints.
+    labelled = lambda expr: "(%s) * on (instance) group_left (%s) (%s * 0 + 1) or %s * 0" % (
+        expr, ", ".join(label for label, _ in GROUPS), up_row, up_row)
+    silent = "count(max by (instance) (max_over_time(%s[1d])) unless %s)" % (fleet(m("midpoint_up")), up)
+    # Share of the minutes, since a midPoint was first seen in the time range, in which it was up. A
+    # minute without data counts as down: a midPoint nobody can see is not known to work.
+    available = lambda series: ("clamp_max(sum_over_time((%s)%s) / ((time() - time() %% 60 - min_over_time((%s * 0 + time())%s)) / 60 + 1), 1)"
+                                % (series, RANGE, series, RANGE))
+    slo = steps(0.99, WARNING, 0.999, "text", base=CRITICAL)
+    incident = ("An incident is a stretch of time in which a midPoint had at least one warning or critical alert firing. "
+                "Alerts that overlap on one midPoint make one incident. ")
+
+    worst = " or ".join(["(count(%s) * 0 + 2)" % alerts("critical"), "(count(%s == 0) * 0 + 2)" % up,
+                         "(count(%s) * 0 + 1)" % alerts("warning"), "(%s * 0 + 1)" % silent, "vector(0)"])
+    board.add(stat("State", worst, colour="background",
+                   mappings=mapping({0: ("ALL CLEAR", GOOD), 1: ("WARNING", WARNING), 2: ("CRITICAL", CRITICAL)}),
+                   description="CRITICAL: a critical alert is firing or a midPoint is down. WARNING: a warning is firing or a midPoint "
+                               "stopped delivering metrics. It needs the alert rules of this repository in the same Prometheus; "
+                               "without them only the midPoints that are down or silent show here."), 3, 4)
+    board.add(coloured(stat("Firing now", [("count(%s) or vector(0)" % alerts("critical"), "critical"),
+                                           ("count(%s) or vector(0)" % alerts("warning"), "warning")], text="value_and_name",
+                            description="Alerts about midPoint that are firing, by severity. They are listed below."),
+                       {"critical": steps(1, CRITICAL, base="text"), "warning": steps(1, WARNING, base="text")}), 4, 4)
+    board.add(coloured(stat("midPoints", [("count(%s == 1) or vector(0)" % up, "up"), ("count(%s == 0) or vector(0)" % up, "down"),
+                                          ("%s or vector(0)" % silent, "silent")], text="value_and_name",
+                            description="up: the health endpoint answers. down: the exporter delivers and the health endpoint does not "
+                                        "answer. silent: metrics came within the last day and do not come now."),
+                       {"down": steps(1, CRITICAL, base="text"), "silent": steps(1, WARNING, base="text")}), 5, 4)
+    board.add(stat("Incidents", "sum(count_over_time(%s%s)) or vector(0)" % (INCIDENT_STARTED, RANGE), decimals=0,
+                   description=incident + "This is how many started in the time range."), 4, 4)
+    board.add(stat("Availability", "avg(%s)" % available(up), unit="percentunit", decimals=2, thresholds=slo,
+                   description="Share of the time range in which the health endpoint answered, averaged over the midPoints. A minute "
+                               "without metrics counts as down. A midPoint that appeared during the time range is measured from then on. "
+                               "Red below 99 %, amber below 99.9 %."), 4, 4)
+    board.add(stat("Last incident", "max(max_over_time(timestamp(%s)%s)) * 1000" % (alerts(), RANGE), unit="dateTimeFromNow",
+                   no_value="none", description="When an alert was last firing. During an incident: a few seconds ago."), 4, 4)
+
+    since = "%s and ignoring (alertstate) %s" % ('ALERTS_FOR_STATE{alertname=~"Midpoint.*",severity=~"critical|warning",%s}' % FLEET, alerts())
+    firing = table("Firing now", [
+        ("Severity", "max by (instance, alertname, what) (%s * 2 or %s)" % (about(alerts("critical")), about(alerts("warning"))),
+         {"mappings": mapping(SEVERITIES), "width": 110}),
+        ("Since", "max by (instance, alertname, what) (%s) * 1000" % about(since), {"unit": "dateTimeFromNow", "width": 170}),
+    ], key=[("instance", "midPoint", 260), ("alertname", "Alert", 320), ("what", "About")], sort=("Severity", True),
+        no_data="Nothing is firing.", compact=True,
+        links=[("Golden signals", "/d/midpoint-golden-signals?var-instance=${__value.raw}&var-datasource=${datasource}"),
+               ("Server", "/d/midpoint-server?var-instance=${__value.raw}&var-datasource=${datasource}"),
+               ("Tasks", "/d/midpoint-tasks?var-instance=${__value.raw}&var-datasource=${datasource}")],
+        description="Warning and critical alerts that are firing. About: the resource, task, node, file system, collector or part of "
+                    "the backup the alert is about. Since: when the condition began to hold, which is earlier than the notification "
+                    "by the waiting time of the alert. Click a midPoint for its dashboards.")
+    board.add(firing, 24, 5)
+
+    dashboards = [("Golden signals", "midpoint-golden-signals"), ("Server", "midpoint-server"), ("Tasks", "midpoint-tasks"),
+                  ("Identity governance", "midpoint-identity-governance"), ("JVM and Tomcat", "midpoint-jvm"), ("Exporter", "midpoint-exporter")]
+    backup_age = "time() - %s" % m("midpoint_backup_last_success_timestamp_seconds", HOST)
+    board.add(table("midPoints", [
+        ("Status", up_row, {"mappings": mapping(UP_STATES), "width": 70}),
+        ("Alerts", labelled(IN_INCIDENT), {"thresholds": steps(1, CRITICAL, base="text"), "width": 65}),
+        ("Availability", available(up_row), {"unit": "percentunit", "decimals": 2, "thresholds": slo, "width": 100}),
+        ("Incidents", labelled("sum by (instance) (count_over_time(%s%s))" % (INCIDENT_STARTED, RANGE)), {"width": 85}),
+        ("Restarts", row("resets(%s[$__range])" % m("midpoint_process_uptime_seconds"), "sum"), {"width": 80}),
+        ("Version", "max by (%s, version) (%s)" % (BY, fleet(m("midpoint_build_info"))), {"label": "version", "width": 75}),
+        ("Up for", row(m("midpoint_process_uptime_seconds")), {"unit": "dtdurations", "decimals": 0, "width": 90}),
+        ("Fullest disk", "%s or %s" % (row(HOST_USED), row(DISK)),
+         {"unit": "percentunit", "decimals": 0, "thresholds": steps(*DISK_LEVELS, base="text"), "width": 75}),
+        ("Newest backup", row(backup_age),
+         {"unit": "dtdurations", "decimals": 0, "thresholds": steps(26 * 3600, WARNING, 50 * 3600, CRITICAL, base="text"), "width": 105}),
+        ("Restore test", row(m("midpoint_backup_restore_test_success", HOST)),
+         {"mappings": mapping({1: ("passed", "text"), 0: ("FAILED", CRITICAL)}), "width": 80}),
+    ], key=[("instance", "midPoint")] + [(label, label, 75) for label, _ in GROUPS], sort=("Alerts", True), compact=True,
+        links=[(name, "/d/%s?var-instance=${__value.raw}&var-datasource=${datasource}" % uid) for name, uid in dashboards],
+        description="One row per midPoint, those with alerts first. Alerts: warning and critical alerts firing now. Availability, "
+                    "incidents and restarts are counted over the time range. Fullest disk: on a server of its own the fullest file "
+                    "system, otherwise the disk under the home of midPoint. Newest backup and restore test: only where the server "
+                    "reports its backups. Click the name of a midPoint for its own dashboards."), 24, 6)
+
+    board.row("Incidents in the time range")
+    board.add(stat("Time in incident", "sum(count_over_time((%s)%s)) * 60 or vector(0)" % (IN_INCIDENT, RANGE), unit="dtdurations", decimals=0,
+                   description=incident + "This is their total length, to the minute, over all midPoints."), 6, 4)
+    board.add(stat("Average length", "sum(count_over_time((%s)%s)) * 60 / (sum(count_over_time(%s%s)) > 0)"
+                   % (IN_INCIDENT, RANGE, INCIDENT_STARTED, RANGE), unit="dtdurations", decimals=0, no_value="no incident",
+                   description="Time in incident divided by the number of incidents: how long it takes, on average, until a midPoint "
+                               "is quiet again. An incident that began before the time range adds its length and not its start."), 6, 4)
+    board.add(coloured(stat("Alerts fired", [("sum(count_over_time(%s%s)) or vector(0)" % (fired("critical"), RANGE), "critical"),
+                                             ("sum(count_over_time(%s%s)) or vector(0)" % (fired("warning"), RANGE), "warning")],
+                            text="value_and_name", decimals=0,
+                            description="How many times an alert started firing. An incident often has several: the warning that "
+                                        "came first and the critical that followed."),
+                       {"critical": steps(1, CRITICAL, base="text"), "warning": steps(1, WARNING, base="text")}), 6, 4)
+    board.add(stat("Restarts of midPoint", "sum(resets(%s[$__range])) or vector(0)" % fleet(m("midpoint_process_uptime_seconds")), decimals=0,
+                   description="How many times a midPoint started again: planned ones (an upgrade, a change of configuration) and the "
+                               "other kind."), 6, 4)
+    board.add(timeseries("Incidents per day", [("sum(count_over_time(%s[1d:1m] offset -1d))" % INCIDENT_STARTED, "incidents")],
+                         bars=True, step="1d", decimals=0, soft_max=4, no_data="No incident in this time range.",
+                         overrides=[{"matcher": {"id": "byName", "options": "incidents"},
+                                     "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": SERIES}}]}],
+                         description=incident + "A bar is a day in UTC and counts the incidents that started in it, on all midPoints "
+                                                "together. Which midPoint had them is in the table above."), 10, 8)
+    severity_of = "max by (alertname) (last_over_time(%s[$__range]) * 2 or last_over_time(%s[$__range]))" % (alerts("critical"), alerts("warning"))
+    board.add(table("What fired", [
+        ("Severity", severity_of, {"mappings": mapping(SEVERITIES), "width": 100}),
+        ("Times", "sum by (alertname) (count_over_time(%s%s))" % (fired(), RANGE), {"width": 80}),
+        ("Time firing", "sum by (alertname) (count_over_time(%s%s)) * 60" % (alerts(), RANGE), {"unit": "dtdurations", "decimals": 0, "width": 120}),
+        ("midPoints", "count by (alertname) (count by (alertname, instance) (last_over_time(%s[$__range])))" % alerts(), {"width": 95}),
+    ], key=[("alertname", "Alert")], sort=("Times", True), no_data="No alert fired in this time range.", compact=True,
+        description="The alerts behind the incidents: how many times each started firing, for how long in total and on how many "
+                    "midPoints. The one at the top is the first candidate for a fix that lasts, or for a better threshold."), 14, 8)
+    board.add(timeline("Alerts over time",
+                       # `offset -$__interval`: the step that follows each point and not the one before it. A point is
+                       # drawn from its own time on, and the alert of the last minutes is in the last point.
+                       [('label_replace(max by (alertname, instance) (max_over_time(%s[$__interval] offset -$__interval) * 2 '
+                         'or max_over_time(%s[$__interval] offset -$__interval)), "alert", "$1", "alertname", "Midpoint(.*)")'
+                         % (alerts("critical"), alerts("warning")), "{{alert}} · {{instance}}")],
+                       SEVERITIES,
+                       description="When each alert was firing; the names are without the Midpoint they all begin with. Alerts that "
+                                   "fire together usually have one cause."), 24, 7)
+
+    # Written by the backup scripts of midpoint-ansible; a midPoint whose server does not report its backups is not in these.
+    board.row("Can we recover")
+    board.add(stat("With backups", "count(count by (instance) (%s))" % fleet(m("midpoint_backup_last_success_timestamp_seconds", HOST)),
+                   no_value="0", description="midPoints whose server reports its backups. Compare with the number of midPoints above: "
+                                             "the others are backed up some other way, or not at all."), 4, 4)
+    board.add(stat("Backup age", "max(%s)" % fleet(backup_age), unit="dtdurations", decimals=0,
+                   thresholds=steps(26 * 3600, WARNING, 50 * 3600, CRITICAL),
+                   description="Age of the newest backup on the server where it is oldest, database and keystore alike. "
+                               "One is made every night; the alert comes at 26 hours."), 4, 4)
+    board.add(stat("Log shipped", "max(time() - (%s > 0))" % fleet(m("midpoint_backup_wal_archived_timestamp_seconds", HOST)),
+                   unit="dtdurations", decimals=0, thresholds=steps(1800, WARNING, 7200, CRITICAL),
+                   description="How long ago the write-ahead log last reached the repository, on the server where that is longest ago: "
+                               "what a restore right now would lose."), 4, 4)
+    tested = fleet(m("midpoint_backup_restore_test_success", HOST))
+    board.add(stat("Failed tests", "count(%s == 0) or count(%s) * 0" % (tested, tested), thresholds=COUNT_OF_PROBLEMS,
+                   description="Servers whose last restore test did not pass. A backup that was never restored is a hope, not a backup."), 4, 4)
+    board.add(stat("Restore takes", "max(%s)" % fleet(m("midpoint_backup_restore_test_restore_seconds", HOST)), unit="dtdurations", decimals=0,
+                   description="At the last restore tests: the longest it took to fetch a backup and replay the log until PostgreSQL "
+                               "opened. The measured part of the recovery time."), 4, 4)
+    board.add(stat("Restore loses", "max(%s)" % fleet(m("midpoint_backup_restore_test_data_age_seconds", HOST)), unit="dtdurations",
+                   decimals=0, thresholds=steps(1800, WARNING),
+                   description="At the last restore tests: how much older than the start of the test the newest change in the "
+                               "restored database was, at worst. The measured recovery point."), 4, 4)
+
+    board.row("Are we running out of room")
+    board.add(meters("Fullest file systems", [("topk(8, %s)" % fleet(HOST_USED), "{{instance}} {{mountpoint}}")],
+                     thresholds=steps(*DISK_LEVELS), name_size=13,
+                     description="File systems of the servers under the midPoints, the eight fullest. Warning at 80 %, critical at 90 %: "
+                                 "the levels of the alerts and of the disk space runbook."), 12, 7)
+    board.add(meters("Fullest pool of each midPoint", [("max by (instance) (%s)" % fleet(ANY_POOL), "{{instance}}")], name_size=13,
+                     description="For every midPoint the highest of: Tomcat threads busy, Tomcat connections, JVM heap, CPU of the JVM, "
+                                 "open files, disk. Which one it is shows on Golden signals of that midPoint."), 12, 7)
+
+    board.row("Does the monitoring work")
+    board.add(stat("Stalest data", "max(time() - %s)" % fleet(m("midpoint_exporter_collector_last_success_timestamp_seconds", 'collector="probe"')),
+                   unit="dtdurations", decimals=0, thresholds=steps(300, WARNING, 900, CRITICAL),
+                   description="Time since an exporter last completed a round, for the midPoint where that is longest ago. Everything "
+                               "above is at least this old."), 6, 4)
+    board.add(stat("Failing collectors", how_many(fleet(COLLECTOR_FAILING)), thresholds=COUNT_OF_PROBLEMS,
+                   description="Parts of a midPoint an exporter could not read. Above zero, something on this page is missing or stale."), 6, 4)
+    board.add(stat("Notifications sent", "sum(increase(alertmanager_notifications_total[$__range]))", decimals=0,
+                   description="Notifications Alertmanager sent in the time range, about anything and not only about midPoint. "
+                               "No value: Alertmanager is not scraped into this Prometheus."), 6, 4)
+    board.add(stat("Notifications failed", "sum(increase(alertmanager_notifications_failed_total[$__range]))", decimals=0,
+                   thresholds=COUNT_OF_PROBLEMS,
+                   description="Notifications Alertmanager could not deliver in the time range. An alert nobody receives is worse than "
+                               "no alert: this page says ALL CLEAR and the mailbox stays empty."), 6, 4)
+    return board
+
+
 def all_instances():
     board = Board("midpoint-all-instances", "midPoint / All instances",
                   "Every midPoint the exporters report on, side by side: which are up, which need attention and how they compare. "
@@ -847,7 +1089,7 @@ def all_instances():
     return board
 
 
-BOARDS = [all_instances, golden_signals, identity_governance, tasks, jvm, server, exporter]
+BOARDS = [home, all_instances, golden_signals, identity_governance, tasks, jvm, server, exporter]
 
 
 def render():

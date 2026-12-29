@@ -25,6 +25,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import generate  # noqa: E402  the selectors and the group labels are defined there
 
+# Series that are not about a midPoint and so cannot select one: the home page asks Alertmanager
+# whether its notifications get through.
+NOT_A_MIDPOINT = ("alertmanager_",)
+
 
 def problems_of(path, board):
     found, seen, placed = [], set(), []
@@ -46,7 +50,8 @@ def problems_of(path, board):
         if not made.get("targets"):
             found.append(where + ": no query")
         for query in made.get("targets", []):
-            if generate.SEL not in query["expr"] and generate.FLEET not in query["expr"]:
+            if (generate.SEL not in query["expr"] and generate.FLEET not in query["expr"]
+                    and not any(name in query["expr"] for name in NOT_A_MIDPOINT)):
                 found.append(where + ": a query does not select the chosen midPoint")
             if query["datasource"]["uid"] != "${datasource}":
                 found.append(where + ": a query does not use the data source variable")
@@ -58,10 +63,10 @@ def problems_of(path, board):
 
 
 def resolve(expr, instance):
-    """What Grafana would send: the filters on "All", the chosen midPoint by name."""
+    """What Grafana would send: the filters on "All", the chosen midPoint by name, a time range of a week."""
     for label in ["instance"] + [label for label, _ in generate.GROUPS]:
         expr = expr.replace('%s=~"$%s"' % (label, label), '%s=~".*"' % label)
-    return expr.replace("$instance", instance)
+    return expr.replace("$instance", instance).replace("$__range", "7d").replace("$__interval", "5m")
 
 
 def ask(prometheus, expr):

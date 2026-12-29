@@ -14,6 +14,19 @@ dashboards:
   labels: {}
   annotations: {}
 
+home:
+  # Links at the top of the dashboard "midPoint / Home", in front of the menu of the other
+  # dashboards: the midPoints themselves, the automation, the runbooks, whatever your people
+  # open next. Each opens in a new tab. icon is one of Grafana's link icons (external link,
+  # dashboard, question, info, bolt, doc, cloud); the default is external link.
+  links: []
+  # - title: midPoint prod
+  #   url: https://midpoint.example.com/midpoint/
+  # - title: Runbooks
+  #   url: https://wiki.example.com/ops/midpoint
+  #   icon: doc
+  #   tooltip: What to do when an alert fires
+
 rules:
   # A PrometheusRule with the alerts. Needs the Prometheus Operator.
   enabled: true

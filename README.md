@@ -6,6 +6,7 @@ open source identity governance and administration platform by Evolveum. They re
 
 | Dashboard | Answers |
 |---|---|
+| **midPoint / Home** | The page to keep open. Is anything wrong right now and what exactly, how many incidents were there and how long did they take, how available were the midPoints, can we recover, are we running out of room, does the monitoring itself work? With your own links to the midPoints, the automation and the runbooks. See [The home page](#the-home-page). |
 | **midPoint / All instances** | Which of our midPoints are up, which need attention, and how do they compare? One row per midPoint, then one line per midPoint in every chart. Click a midPoint to open the dashboards below for it. |
 | **midPoint / Golden signals** | Is midPoint serving its users, and how close is it to its limits? Latency, traffic, errors and saturation on one page. Start here. |
 | **midPoint / Identity governance** | What does midPoint manage? Users by status, resources and their availability, accounts by synchronization situation, accounts without an owner, open approvals and how long the oldest one waits, certification campaigns. |
@@ -14,8 +15,48 @@ open source identity governance and administration platform by Evolveum. They re
 | **midPoint / Server** | For a midPoint on a server of its own: how full are the file systems of the midPoint home and of the database, and how fast do they fill? CPU, memory, disks and network of the machine, from node_exporter. And the backups: how old is the newest one, does the write-ahead log keep arriving, did the last restore test pass. |
 | **midPoint / Exporter** | Is the monitoring itself healthy? Collectors, what the monitoring costs midPoint, whether midPoint accepts the exporter's login, the push queue. |
 
-The first one is about all midPoints, the other six about one. Every dashboard has the same
-filters and links to the others that keep the time range and the selection.
+The first two are about all midPoints, the other six about one. Every dashboard has the same
+filters and links to the others that keep the selection.
+
+## The home page
+
+*midPoint / Home* is for the screen on the wall and for the first tab of whoever is on duty. It
+reads top to bottom, most urgent first:
+
+| Part | What it shows |
+|---|---|
+| First row | **State**: ALL CLEAR, WARNING or CRITICAL, by the worst alert firing or a midPoint that is down or silent. Alerts firing by severity, midPoints up, down and silent, incidents and availability in the time range, when the last incident was |
+| Firing now | The warning and critical alerts that fire: which midPoint, which alert, about what (the resource, task, node, file system, collector or part of the backup) and since when |
+| midPoints | One row per midPoint, those with alerts first: status, alerts, availability, incidents, restarts, version, uptime, the fullest disk, the age of the newest backup, the last restore test. A click opens the other dashboards for that midPoint |
+| Incidents in the time range | Time in incident, average length, alerts fired by severity, restarts; incidents per day; which alerts fired how many times and for how long; when each was firing |
+| Can we recover | midPoints with backups, the oldest newest backup, the write-ahead log, failed restore tests, and what the last restore tests measured: how long the database took to come back and how much a restore would lose |
+| Are we running out of room | The fullest file systems of the servers and the fullest pool of each midPoint |
+| Does the monitoring work | The stalest data, failing collectors, notifications Alertmanager sent and those it could not deliver |
+
+How it counts:
+
+- **The time range is the period.** Everything that counts something counts over the time range
+  chosen top right (the last seven days when the page opens); the first row and *Firing now* show
+  the state at its end. Choose last month and the page is a monthly report.
+- **An incident** is a stretch of time in which a midPoint had at least one warning or critical
+  alert firing. Alerts that overlap on one midPoint make one incident: the warning about a disk at
+  80 % and the critical at 90 % are one incident with two alerts. Info alerts do not count.
+- **The alerts are read from Prometheus**, from the series `ALERTS` and `ALERTS_FOR_STATE` it keeps
+  for its own rules. So the page needs the alert rules of this repository in the Prometheus it
+  reads; without them *State* still turns red for a midPoint that is down, and the incident panels
+  stay empty. It counts alerts whose names begin with `Midpoint`. Silences and inhibitions of
+  Alertmanager are not seen here: a silenced alert still fires.
+- **Availability** is the share of minutes in which the health endpoint answered. A minute without
+  metrics counts as down: a midPoint nobody can see is not known to work. A midPoint that appeared
+  during the time range is measured from then on.
+- **Notifications** come from Alertmanager's own metrics, if it is scraped into the same
+  Prometheus, and are about all its alerts, not only those about midPoint.
+
+Your own links go to the top of the page, in front of the menu of dashboards: with the chart
+through `home.links` (below), by hand in the settings of the dashboard. To make the page the first
+thing Grafana shows, set `home_page = /d/midpoint-home` in the section `[users]` of `grafana.ini`
+(with the Grafana chart: `grafana.ini.users.home_page`). On a wall screen, add `?kiosk` to the
+address.
 
 ## Several midPoints
 
@@ -79,6 +120,7 @@ helm install midpoint-dashboards ./charts/midpoint-grafana-dashboards -n monitor
 |---|---|---|
 | `dashboards.label`, `dashboards.labelValue` | `grafana_dashboard`, `"1"` | What the sidecar selects ConfigMaps by |
 | `dashboards.folder` | `midPoint` | Grafana folder, passed as the annotation `dashboards.folderAnnotation`. It needs `sidecar.dashboards.folderAnnotation: grafana_folder` and `sidecar.dashboards.provider.foldersFromFilesStructure: true` in the Grafana chart; without them the dashboards land in the default folder |
+| `home.links` | `[]` | Links at the top of *midPoint / Home*, a list of `title`, `url` and optionally `icon` and `tooltip`: the midPoints themselves, the automation, the runbooks. Each opens in a new tab |
 | `rules.enabled` | `true` | Needs the Prometheus Operator |
 | `rules.labels` | `{}` | Labels your Prometheus selects rules by, for example `release: kube-prometheus-stack` |
 | `rules.disabled` | `[]` | Alerts to leave out, by name |
@@ -201,12 +243,13 @@ promtool test rules alerts/midpoint.rules.test.yml
 
 | Check | Result |
 |---|---|
-| Structure of the dashboards (`tools/check.py`) | 7 dashboards, 139 panels, 211 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *All instances*, the filtered ones) and the data source variable |
-| Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 211 sent for each of the three, none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 33 of *Server*, which it has no metrics for; for the midPoint on the plain server all 33 of *Server* return data, the 11 of its *Backups* row included |
+| Structure of the dashboards (`tools/check.py`) | 8 dashboards, 166 panels, 255 queries: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *Home* and *All instances*, the filtered ones; the two about Alertmanager's notifications aside) and the data source variable |
+| Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 255 sent for each of the three, none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 33 of *Server*, which it has no metrics for; for the midPoint on the plain server all 33 of *Server* return data, the 11 of its *Backups* row included. Of the 44 of *Home* four return nothing while no alert fires: the two of *Firing now* and the two charts, which are empty at a single moment |
 | The dashboards in Grafana 13.4, looked at panel by panel with that data | All seven render (*Server* for the midPoint on the plain server, the only one with such metrics). Looking found what the query check could not: state timelines that were grey because Grafana ignores value mappings when the colour comes from thresholds, a tile that showed two values because `X or vector(0)` returns both, tables wider than their panel, titles cut off in narrow tiles (again in the *Backups* row of *Server*, now two rows of four), tasks with a five-second interval shown as a minute late. All fixed. On *Server* it found names of file systems cut to "/opt/midpoi…" (Grafana sizes them by the bar) and a CD drive among the disks. |
 | The filters on *All instances*: environment narrowed to one value, the link from a row to the dashboards of that midPoint | The tiles, the table and the charts follow the filter; the link opens the chosen dashboard for that midPoint |
+| *Home* in Grafana 13.4 with that data, at two moments: now, with nothing firing, and with the time range ended in the minutes when a test server's disk was 92 % full | Now: ALL CLEAR, three midPoints up, six incidents in seven days that took an hour together, ten minutes on average; the numbers agree with what Prometheus returns for the same queries. Then: CRITICAL, one critical and one warning in *Firing now* with the file system they are about, that midPoint first in the table with its disk in red. Looking found: titles cut off in six narrow tiles, headers cut off by the filter icons, the bars of two midPoints in red and green (Grafana's palette, and the colours of bad and good), a legend entry made of the text for an empty panel, and an alert of the last minutes missing from the timeline because it was drawn a step late. All fixed |
 | The alert rules: `promtool check rules`, and unit tests of fourteen scenarios (`alerts/midpoint.rules.test.yml`) | 35 rules valid, tests pass; loaded by the Prometheus Operator from the chart's `PrometheusRule` |
-| The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the seven dashboards into the folder, Prometheus loaded the rules |
+| The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the dashboards into the folder, Prometheus loaded the rules. With `home.links` set, the rendered *Home* equals the generated one in everything but its links, and the other dashboards are untouched |
 
 Not tested: more than three midPoints (ten lines in a chart read differently from three), a midPoint
 cluster of several nodes and Grafana older than 13. Of the alerts, five have fired on real data:

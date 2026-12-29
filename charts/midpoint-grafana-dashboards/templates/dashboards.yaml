@@ -21,7 +21,19 @@ metadata:
     {{- end }}
   {{- end }}
 data:
+  {{- if and (eq (base $path) "midpoint-home.json") $.Values.home.links }}
+  {{- /* The home page with your own links in front of the menu of dashboards. */}}
+  {{- $board := $.Files.Get $path | fromJson }}
+  {{- $links := list }}
+  {{- range $.Values.home.links }}
+  {{- $links = append $links (dict "type" "link" "title" .title "url" .url "tooltip" (default "" .tooltip) "icon" (default "external link" .icon) "targetBlank" true) }}
+  {{- end }}
+  {{- $_ := set $board "links" (concat $links $board.links) }}
+  {{ base $path }}: |-
+    {{- $board | toPrettyJson | nindent 4 }}
+  {{- else }}
   {{ base $path }}: |-
     {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
 {{- end }}
 {{- end }}
