@@ -2255,7 +2255,7 @@
           "instant": true
         }
       ],
-      "description": "From Ascender or AWX, through the automation exporter of this repository; without it the row stays empty. It is about the whole automation, whichever midPoints are chosen above. UP: the exporter could read its API a moment ago.",
+      "description": "From Ascender, through the automation exporter of this repository; without it the row stays empty. It is about the whole automation, whichever midPoints are chosen above. UP: the exporter could read its API a moment ago.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -2924,7 +2924,7 @@
           }
         ]
       },
-      "description": "From Ascender or AWX, through the automation exporter of this repository; without it the row stays empty. It is about the whole automation, whichever midPoints are chosen above. Runs, failed and canceled are counted over the time range; the last run is the last one ever. The playbook that runs most is the one to make faster or to let run by itself; the one that never runs is a runbook nobody has needed, or one nobody trusts.",
+      "description": "From Ascender, through the automation exporter of this repository; without it the row stays empty. It is about the whole automation, whichever midPoints are chosen above. Runs, failed and canceled are counted over the time range; the last run is the last one ever. The playbook that runs most is the one to make faster or to let run by itself; the one that never runs is a runbook nobody has needed, or one nobody trusts.",
       "gridPos": {
         "h": 11,
         "w": 14,

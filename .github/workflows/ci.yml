@@ -29,4 +29,4 @@ jobs:
           helm lint charts/midpoint-grafana-dashboards
           helm template test charts/midpoint-grafana-dashboards > /dev/null
           helm template test charts/midpoint-grafana-dashboards --set automation.enabled=true \
-            --set automation.url=http://awx.example.svc --set automation.existingSecret=awx-token > /dev/null
+            --set automation.url=http://ascender.example.svc --set automation.existingSecret=ascender-token > /dev/null

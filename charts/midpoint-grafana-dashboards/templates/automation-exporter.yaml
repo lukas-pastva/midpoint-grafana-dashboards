@@ -1,6 +1,6 @@
 {{- if .Values.automation.enabled }}
 {{- $name := printf "%s-automation-exporter" (include "midpoint-grafana-dashboards.fullname" .) | trunc 63 | trimSuffix "-" }}
-{{- $url := required "automation.url: the base URL of Ascender or AWX" .Values.automation.url }}
+{{- $url := required "automation.url: the base URL of Ascender" .Values.automation.url }}
 {{- $secret := required "automation.existingSecret: the Secret that holds the API token" .Values.automation.existingSecret }}
 {{- $script := .Files.Get "files/automation_exporter.py" }}
 apiVersion: v1

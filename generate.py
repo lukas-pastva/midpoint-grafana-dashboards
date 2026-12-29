@@ -817,7 +817,7 @@ def about(series):
 SEVERITIES = {2: ("critical", CRITICAL), 1: ("warning", WARNING)}
 
 
-# The automation next to the midPoints (Ascender or AWX), from exporters/automation_exporter.py.
+# The automation next to the midPoints (Ascender), from exporters/automation_exporter.py.
 # Its counts are what the database holds: they grow by one with every run and drop when old jobs
 # are cleaned up. So a number of runs in a stretch of time is the growth added up minute by
 # minute, drops left out. The last value is held for ten minutes and taken by automation, not by
@@ -958,7 +958,7 @@ def home():
                                    "fire together usually have one cause."), 24, 7)
 
     board.row("What the automation did")
-    automation = ("From Ascender or AWX, through the automation exporter of this repository; without it the row stays empty. "
+    automation = ("From Ascender, through the automation exporter of this repository; without it the row stays empty. "
                   "It is about the whole automation, whichever midPoints are chosen above. ")
     board.add(stat("Automation", "min(automation_up)", mappings=mapping({1: ("UP", GOOD), 0: ("DOWN", CRITICAL)}), colour="background",
                    description=automation + "UP: the exporter could read its API a moment ago."), 3, 4)

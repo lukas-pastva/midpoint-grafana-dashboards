@@ -29,12 +29,12 @@ home:
 
 automation:
   # The row "Automation" of "midPoint / Home": how many times each playbook and workflow of
-  # Ascender or AWX ran and how it ended, what runs now, what waits for a person's approval.
+  # Ascender ran and how it ended, what runs now, what waits for a person's approval.
   # Those numbers come from a small exporter (exporters/automation_exporter.py, one Python
   # script, standard library only) that this switch runs next to the dashboards. It only reads:
   # give it the token of a system auditor, with the scope read.
   enabled: false
-  # Base URL of Ascender or AWX, as the pod reaches it, e.g. http://ascender-app-service.ascender.svc
+  # Base URL of Ascender, as the pod reaches it, e.g. http://ascender-app-service.ascender.svc
   url: ""
   # The Secret that holds the API token, and its key.
   existingSecret: ""

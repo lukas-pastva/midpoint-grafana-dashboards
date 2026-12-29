@@ -29,7 +29,7 @@ reads top to bottom, most urgent first:
 | Firing now | The warning and critical alerts that fire: which midPoint, which alert, about what (the resource, task, node, file system, collector or part of the backup) and since when |
 | midPoints | One row per midPoint, those with alerts first: status, alerts, availability, incidents, restarts, version, uptime, the fullest disk, the age of the newest backup, the last restore test. A click opens the other dashboards for that midPoint |
 | Incidents in the time range | Time in incident, average length, alerts fired by severity, restarts; incidents per day; which alerts fired how many times and for how long; when each was firing |
-| What the automation did | For Ascender or AWX next to the midPoints: approvals that wait for a person and since when, what runs now, runs of playbooks and workflows in the time range and how many failed, per day and per playbook with its last run. See [The automation exporter](#the-automation-exporter) |
+| What the automation did | For Ascender next to the midPoints: approvals that wait for a person and since when, what runs now, runs of playbooks and workflows in the time range and how many failed, per day and per playbook with its last run. See [The automation exporter](#the-automation-exporter) |
 | Can we recover | midPoints with backups, the oldest newest backup, the write-ahead log, failed restore tests, and what the last restore tests measured: how long the database took to come back and how much a restore would lose |
 | Are we running out of room | The fullest file systems of the servers and the fullest pool of each midPoint |
 | Does the monitoring work | The stalest data, failing collectors, notifications Alertmanager sent and those it could not deliver |
@@ -64,7 +64,7 @@ address.
 
 ### The automation exporter
 
-Ascender and AWX have metrics of their own at `/api/v2/metrics`. They count everything that has a
+Ascender has metrics of its own at `/api/v2/metrics`. They count everything that has a
 status together: on the installation this was built on, "37 successful" was 14 playbooks, 2
 workflows, 2 approvals and 19 updates of the project from git, and no template has a name there.
 So the row *What the automation did* reads a small exporter instead,
@@ -163,7 +163,7 @@ helm install midpoint-dashboards ./charts/midpoint-grafana-dashboards -n monitor
 | `dashboards.folder` | `midPoint` | Grafana folder, passed as the annotation `dashboards.folderAnnotation`. It needs `sidecar.dashboards.folderAnnotation: grafana_folder` and `sidecar.dashboards.provider.foldersFromFilesStructure: true` in the Grafana chart; without them the dashboards land in the default folder |
 | `home.links` | `[]` | Links at the top of *midPoint / Home*, a list of `title`, `url` and optionally `icon` and `tooltip`: the midPoints themselves, the automation, the runbooks. Each opens in a new tab |
 | `automation.enabled` | `false` | Runs the automation exporter next to the dashboards: a Deployment of the stock `python` image with the script from a ConfigMap, a Service and a `ServiceMonitor` |
-| `automation.url` | | Base URL of Ascender or AWX as the pod reaches it, for example `http://ascender-app-service.ascender.svc` |
+| `automation.url` | | Base URL of Ascender as the pod reaches it, for example `http://ascender-app-service.ascender.svc` |
 | `automation.existingSecret`, `automation.secretKey` | , `token` | The Secret with the API token of a system auditor, and its key |
 | `automation.interval` | `60` | Seconds between two readings of the API |
 | `automation.serviceMonitor.enabled`, `.labels` | `true`, `{}` | Needs the Prometheus Operator; without it scrape the Service on port 9741 |
@@ -301,9 +301,8 @@ python3 -m unittest discover -s exporters     # the automation exporter, against
 | The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the dashboards into the folder, Prometheus loaded the rules. With `home.links` set, the rendered *Home* equals the generated one in everything but its links, and the other dashboards are untouched. With `automation.enabled`, the exporter read the API of Ascender in another namespace and Prometheus scraped it through the `ServiceMonitor` |
 
 Not tested: more than three midPoints (ten lines in a chart read differently from three), a midPoint
-cluster of several nodes, Grafana older than 13, the automation exporter against AWX (it was
-built on Ascender, AWX's fork; the API calls it makes are the same in both), and its counts across
-a clean-up of old jobs in a real installation (the exporter's side is in its tests). Of the alerts, five have fired on real data:
+cluster of several nodes, Grafana older than 13, and the counts of the automation exporter
+across a clean-up of old jobs in a real installation (the exporter's side is in its tests). Of the alerts, five have fired on real data:
 `MidpointExporterLoginRefused`, for a midPoint whose exporter account had no password yet;
 `MidpointHostDiskUsageHigh` then `MidpointHostDiskAlmostFull`, when the 3 GB file system of the
 midPoint home on a test server was filled to 87 % and then 93 % on purpose (both fired after their

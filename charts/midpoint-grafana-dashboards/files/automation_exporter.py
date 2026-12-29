@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Prometheus exporter for the runs of Ascender or AWX: how many times each playbook and each
+"""Prometheus exporter for the runs of Ascender: how many times each playbook and each
 workflow ran and how it ended, what runs now, what waits for a person's approval.
 
-Ascender and AWX have /api/v2/metrics of their own. It counts project updates and approvals
+Ascender has /api/v2/metrics of its own. It counts project updates and approvals
 together with playbooks and knows no template, so "37 successful" there can be 14 playbooks. This
 script asks the API the questions the row "Automation" of the dashboard midPoint / Home needs
 answered. It reads and never writes: give it the token of a system auditor, with the scope read.
 
     AUTOMATION_URL=https://ascender.example.com AUTOMATION_TOKEN=... python3 automation_exporter.py
 
-  AUTOMATION_URL          base URL of Ascender or AWX (required)
+  AUTOMATION_URL          base URL of Ascender (required)
   AUTOMATION_TOKEN        OAuth2 token of a user who may read templates, jobs and approvals
   AUTOMATION_TOKEN_FILE   a file that holds the token, instead of the variable
   AUTOMATION_INTERVAL     seconds between two readings (default 60)
@@ -145,7 +145,7 @@ class Collector:
                     "# TYPE automation_approval_oldest_pending_timestamp_seconds gauge",
                     "automation_approval_oldest_pending_timestamp_seconds %.3f" % seconds(waiting["results"][0]["created"])]
         version = self.api.get("/api/v2/ping/").get("version", "")
-        now += ["# HELP automation_info Version of Ascender or AWX.", "# TYPE automation_info gauge",
+        now += ["# HELP automation_info Version of Ascender.", "# TYPE automation_info gauge",
                 'automation_info{version="%s"} 1' % label(version)]
         return lines + now
 
