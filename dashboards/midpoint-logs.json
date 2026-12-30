@@ -1145,6 +1145,22 @@
       "id": 12
     },
     {
+      "type": "text",
+      "title": "",
+      "options": {
+        "mode": "markdown",
+        "content": "Show **[errors](</d/midpoint-logs?${datasource:queryparam}&${logs:queryparam}&${env:queryparam}&${country:queryparam}&${instance:queryparam}&${source:queryparam}&${search:queryparam}&${filters:queryparam}&var-level=ERROR&var-level=FATAL&${__url_time_range}>)** · **[warnings and errors](</d/midpoint-logs?${datasource:queryparam}&${logs:queryparam}&${env:queryparam}&${country:queryparam}&${instance:queryparam}&${source:queryparam}&${search:queryparam}&${filters:queryparam}&var-level=WARN&var-level=ERROR&var-level=FATAL&${__url_time_range}>)** · **[everything](</d/midpoint-logs?${datasource:queryparam}&${logs:queryparam}&${env:queryparam}&${country:queryparam}&${instance:queryparam}&${source:queryparam}&${search:queryparam}&${filters:queryparam}&var-level=%24__all&${__url_time_range}>)**   now: ${level:text}. The same filter as *Level* in the top bar."
+      },
+      "transparent": true,
+      "gridPos": {
+        "h": 2,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "id": 13
+    },
+    {
       "type": "logs",
       "title": "Newest first",
       "datasource": {
@@ -1179,9 +1195,9 @@
         "h": 18,
         "w": 24,
         "x": 0,
-        "y": 24
+        "y": 26
       },
-      "id": 13
+      "id": 14
     }
   ]
 }

@@ -1380,6 +1380,17 @@ def logs():
                                           "such as one in Kubernetes.")), 12, 9)
 
     board.row("Records")
+    # The level once more, next to the records: by the time one reads them the filter in the top bar is a
+    # screen away, and INFO, of which there is most, is what one wants out of the way first. The links set
+    # that same filter and keep everything else that is chosen, the time range included.
+    kept = ["datasource", "logs"] + [label for label, _ in GROUPS] + ["instance", "source", "search", "filters"]
+
+    def showing(*levels):
+        chosen = ["${%s:queryparam}" % name for name in kept] + ["var-level=" + level for level in levels or ["%24__all"]]
+        return "</d/midpoint-logs?" + "&".join(chosen) + "&${__url_time_range}>"
+    board.add(text("Show **[errors](%s)** \u00b7 **[warnings and errors](%s)** \u00b7 **[everything](%s)** "
+                   "\u2003 now: ${level:text}. The same filter as *Level* in the top bar."
+                   % (showing("ERROR", "FATAL"), showing("WARN", "ERROR", "FATAL"), showing())), 24, 2)
     board.add(records("Newest first", LOG_LINES,
                       description="At most 1000 records; narrow the time range or the filters to see further back. "
                                   "A stack trace is one record."), 24, 18)
