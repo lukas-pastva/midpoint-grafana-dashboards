@@ -41,6 +41,9 @@ FLEET = ",".join(['%s=~"$%s"' % (label, label) for label, _ in GROUPS] + ['insta
 # The same for LogQL. Loki wants one matcher that an empty value cannot pass, and the logs of whatever else
 # shares the Loki carry no instance: both are what the last matcher is for.
 FLEET_LOGS = FLEET + ', instance=~".+"'
+# One midPoint on the dashboard of logs, where the list of midPoints comes from Loki and is empty while Loki
+# holds no logs: with nothing chosen Loki would refuse the selector, with the second matcher it finds nothing.
+ONE_LOGS = SEL + ', instance=~".+"'
 # A row of a table of midPoints: the instance and the labels it is grouped by.
 BY = ", ".join(["instance"] + [label for label, _ in GROUPS])
 
@@ -397,14 +400,29 @@ class Board:
             return made
         made = [{"name": "datasource", "label": "Data source", "type": "datasource", "query": "prometheus",
                  "refresh": 1, "hide": 0, "multi": False, "includeAll": False, "options": [], "current": {}}]
-        for label, title in GROUPS:
-            made.append(query(label, title, "label_values(%s, %s)" % (self.source, label), True))
+        def from_loki(made, refresh=2):
+            made.update({"datasource": LOGS, "query": made["definition"], "refresh": refresh})
+            return made
         groups = ",".join('%s=~"$%s"' % (label, label) for label, _ in GROUPS)
-        if "{" in self.source:
-            members = self.source.replace("}", "," + groups + "}")
+        if self.logs:
+            # The midPoints on offer are those whose logs Loki holds, and not all that Prometheus knows: the
+            # dashboard then opens on a midPoint that has logs to show. One that sends none is still reachable
+            # by a link from another dashboard, which names it, and shows that there is nothing.
+            for label, title in GROUPS:
+                made.append(from_loki(query(label, title, 'label_values({instance=~".+"}, %s)' % label, True)))
+            # Read when the dashboard opens and not with every change of the time range: Loki lists what
+            # logged within the range, so a look at a quiet minute would otherwise drop the chosen midPoint
+            # from the list and move the dashboard to another one.
+            made.append(from_loki(query("instance", "midPoint", 'label_values({instance=~".+", %s}, instance)' % groups,
+                                        False), refresh=1))
         else:
-            members = "%s{%s}" % (self.source, groups)
-        made.append(query("instance", "midPoint", "label_values(%s, instance)" % members, self.fleet))
+            for label, title in GROUPS:
+                made.append(query(label, title, "label_values(%s, %s)" % (self.source, label), True))
+            if "{" in self.source:
+                members = self.source.replace("}", "," + groups + "}")
+            else:
+                members = "%s{%s}" % (self.source, groups)
+            made.append(query("instance", "midPoint", "label_values(%s, instance)" % members, self.fleet))
         if self.logs or LINKED:
             # Shown where the logs are the subject; elsewhere it only says which Loki the marks, the counts
             # and the links mean, and travels along in the links between the dashboards.
@@ -412,11 +430,7 @@ class Board:
                             "refresh": 1, "hide": 0 if self.logs else 2, "multi": False, "includeAll": False,
                             "options": [], "current": {}})
         if self.logs:
-            # The midPoints come from Prometheus, as on every other dashboard, so that the links between the
-            # dashboards carry the chosen one along; the sources there are to filter by come from Loki.
-            values = query("source", "Source", 'label_values({%s}, source)' % SEL, True)
-            values.update({"datasource": LOGS, "query": 'label_values({%s}, source)' % SEL})
-            made.append(values)
+            made.append(from_loki(query("source", "Source", 'label_values({%s}, source)' % ONE_LOGS, True)))
             # The levels are a fixed list and not what Loki holds in the time range: a link that asks for
             # errors must show none where there are none, and not fall back to everything.
             levels = [name for name, _ in LOG_LEVELS if name != "none"]
@@ -1298,7 +1312,7 @@ def all_instances():
 # What the collectors put on every record: the instance (and env, country) of the metrics, a source
 # (midpoint, postgresql, nginx, journal, kubernetes) and, where the record states one, a level in the
 # same words whatever the source. See "Logs" in the README.
-LOG_STREAMS = '{%s, source=~"$source", level=~"$level"}' % SEL
+LOG_STREAMS = '{%s, source=~"$source", level=~"$level"}' % ONE_LOGS
 LOG_LINES = LOG_STREAMS + " |= `$search`"
 LOG_LEVELS = [("FATAL", CRITICAL), ("ERROR", SERIOUS), ("WARN", WARNING), ("INFO", SERIES), ("DEBUG", "#b877d9"),
               ("TRACE", "#8ab8ff"), ("none", NEUTRAL)]
@@ -1314,8 +1328,8 @@ def logs():
                   "The logs of one midPoint and of the server under it, from Loki: how much went wrong in the time range, "
                   "when, who complains most, and the records themselves. Filter by source, level and text; "
                   "a click on a record shows its labels.", logs=True)
-    wrong = '{%s, source=~"$source", level=~"ERROR|FATAL"}' % SEL
-    warned = '{%s, source=~"$source", level="WARN"}' % SEL
+    wrong = '{%s, source=~"$source", level=~"ERROR|FATAL"}' % ONE_LOGS
+    warned = '{%s, source=~"$source", level="WARN"}' % ONE_LOGS
     board.add(from_logs(stat("Errors", counted(wrong), no_value="0", thresholds=steps(1, SERIOUS, base="text"),
                              description="Records with the level ERROR or FATAL in the time range, from the chosen sources "
                                          "and with the searched text. The level filter does not apply to this tile.")), 5, 4)
@@ -1323,12 +1337,12 @@ def logs():
                              description="Records with the level WARN in the time range, from the chosen sources and with the searched text.")), 5, 4)
     board.add(from_logs(stat("Records", counted(LOG_STREAMS), no_value="0",
                              description="Everything the filters let through, in the time range.")), 5, 4)
-    board.add(from_logs(stat("In the last hour", 'sum(count_over_time({%s}[1h]))' % SEL, no_value="none",
+    board.add(from_logs(stat("In the last hour", 'sum(count_over_time({%s}[1h]))' % ONE_LOGS, no_value="none",
                              thresholds=steps(1, "text", base=WARNING),
                              description="Records of this midPoint that arrived in the last hour, whatever the filters. "
                                          "None while midPoint is up means that its collector does not deliver: the other panels "
                                          "then show the past, not the present.")), 4, 4)
-    board.add(from_logs(stat("Sources", 'count(sum by (source) (count_over_time({%s}[$__range])))' % SEL, no_value="0",
+    board.add(from_logs(stat("Sources", 'count(sum by (source) (count_over_time({%s}[$__range])))' % ONE_LOGS, no_value="0",
                              description="How many sources sent records in the time range: the log of midPoint alone, or also "
                                          "the database, the proxy and the journal of the server.")), 5, 4)
 
@@ -1348,7 +1362,7 @@ def logs():
 
     board.row("Who complains")
     loudest = ('topk(10, sum by (logger) (count_over_time({%s, source="midpoint", level=~"WARN|ERROR"} |= `$search` '
-               '| regexp `\\((?:[^.()\\s]+\\.)*(?P<logger>[^.()\\s]+)\\): ` [$__range])))' % SEL)
+               '| regexp `\\((?:[^.()\\s]+\\.)*(?P<logger>[^.()\\s]+)\\): ` [$__range])))' % ONE_LOGS)
     # A table and not bars on a scale: with one class in the list a bar chart would be one block without a name.
     count = {"custom.cellOptions": {"type": "gauge", "mode": "basic", "valueDisplayMode": "text"},
              "color": {"mode": "fixed", "fixedColor": SERIES}, "min": 0, "decimals": 0}
@@ -1357,7 +1371,7 @@ def logs():
                               no_data="No warning or error of midPoint in this time range.",
                               description="The ten classes of midPoint that wrote most WARN and ERROR records in the time range, "
                                           "by the last part of the logger name. The one on top is where to start reading.")), 12, 9)
-    units = ('topk(10, sum by (unit) (count_over_time({%s, source="journal", level=~"WARN|ERROR|FATAL"} |= `$search` [$__range])))' % SEL)
+    units = ('topk(10, sum by (unit) (count_over_time({%s, source="journal", level=~"WARN|ERROR|FATAL"} |= `$search` [$__range])))' % ONE_LOGS)
     board.add(from_logs(table("Server: units with most warnings and errors", [("Records", units, count)],
                               key=[("unit", "Unit", 330)], sort=("Records", True),
                               no_data="No warning or error in the journal in this time range, or no journal at all.",

@@ -92,15 +92,11 @@
         "label": "Environment",
         "type": "query",
         "datasource": {
-          "type": "prometheus",
-          "uid": "${datasource}"
+          "type": "loki",
+          "uid": "${logs}"
         },
-        "definition": "label_values(midpoint_up, env)",
-        "query": {
-          "query": "label_values(midpoint_up, env)",
-          "refId": "variable-env",
-          "qryType": 1
-        },
+        "definition": "label_values({instance=~\".+\"}, env)",
+        "query": "label_values({instance=~\".+\"}, env)",
         "refresh": 2,
         "sort": 1,
         "multi": true,
@@ -123,15 +119,11 @@
         "label": "Country",
         "type": "query",
         "datasource": {
-          "type": "prometheus",
-          "uid": "${datasource}"
+          "type": "loki",
+          "uid": "${logs}"
         },
-        "definition": "label_values(midpoint_up, country)",
-        "query": {
-          "query": "label_values(midpoint_up, country)",
-          "refId": "variable-country",
-          "qryType": 1
-        },
+        "definition": "label_values({instance=~\".+\"}, country)",
+        "query": "label_values({instance=~\".+\"}, country)",
         "refresh": 2,
         "sort": 1,
         "multi": true,
@@ -154,16 +146,12 @@
         "label": "midPoint",
         "type": "query",
         "datasource": {
-          "type": "prometheus",
-          "uid": "${datasource}"
+          "type": "loki",
+          "uid": "${logs}"
         },
-        "definition": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
-        "query": {
-          "query": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
-          "refId": "variable-instance",
-          "qryType": 1
-        },
-        "refresh": 2,
+        "definition": "label_values({instance=~\".+\", env=~\"$env\",country=~\"$country\"}, instance)",
+        "query": "label_values({instance=~\".+\", env=~\"$env\",country=~\"$country\"}, instance)",
+        "refresh": 1,
         "sort": 1,
         "multi": false,
         "includeAll": false,
@@ -179,8 +167,8 @@
           "type": "loki",
           "uid": "${logs}"
         },
-        "definition": "label_values({instance=\"$instance\"}, source)",
-        "query": "label_values({instance=\"$instance\"}, source)",
+        "definition": "label_values({instance=\"$instance\", instance=~\".+\"}, source)",
+        "query": "label_values({instance=\"$instance\", instance=~\".+\"}, source)",
         "refresh": 2,
         "sort": 1,
         "multi": true,
@@ -297,7 +285,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(count_over_time({instance=\"$instance\", source=~\"$source\", level=~\"ERROR|FATAL\"} |= `$search` [$__range]))",
+          "expr": "sum(count_over_time({instance=\"$instance\", instance=~\".+\", source=~\"$source\", level=~\"ERROR|FATAL\"} |= `$search` [$__range]))",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -363,7 +351,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(count_over_time({instance=\"$instance\", source=~\"$source\", level=\"WARN\"} |= `$search` [$__range]))",
+          "expr": "sum(count_over_time({instance=\"$instance\", instance=~\".+\", source=~\"$source\", level=\"WARN\"} |= `$search` [$__range]))",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -429,7 +417,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(count_over_time({instance=\"$instance\", source=~\"$source\", level=~\"$level\"} |= `$search` [$__range]))",
+          "expr": "sum(count_over_time({instance=\"$instance\", instance=~\".+\", source=~\"$source\", level=~\"$level\"} |= `$search` [$__range]))",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -491,7 +479,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(count_over_time({instance=\"$instance\"}[1h]))",
+          "expr": "sum(count_over_time({instance=\"$instance\", instance=~\".+\"}[1h]))",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -557,7 +545,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(sum by (source) (count_over_time({instance=\"$instance\"}[$__range])))",
+          "expr": "count(sum by (source) (count_over_time({instance=\"$instance\", instance=~\".+\"}[$__range])))",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -632,7 +620,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "label_replace(sum by (level) (count_over_time({instance=\"$instance\", source=~\"$source\", level=~\"$level\"} |= `$search` [$__auto])), \"level\", \"none\", \"level\", \"^$\")",
+          "expr": "label_replace(sum by (level) (count_over_time({instance=\"$instance\", instance=~\".+\", source=~\"$source\", level=~\"$level\"} |= `$search` [$__auto])), \"level\", \"none\", \"level\", \"^$\")",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -806,7 +794,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (source) (count_over_time({instance=\"$instance\", source=~\"$source\", level=~\"$level\"} |= `$search` [$__auto]))",
+          "expr": "sum by (source) (count_over_time({instance=\"$instance\", instance=~\".+\", source=~\"$source\", level=~\"$level\"} |= `$search` [$__auto]))",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -887,7 +875,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (logger) (count_over_time({instance=\"$instance\", source=\"midpoint\", level=~\"WARN|ERROR\"} |= `$search` | regexp `\\((?:[^.()\\s]+\\.)*(?P<logger>[^.()\\s]+)\\): ` [$__range])))",
+          "expr": "topk(10, sum by (logger) (count_over_time({instance=\"$instance\", instance=~\".+\", source=\"midpoint\", level=~\"WARN|ERROR\"} |= `$search` | regexp `\\((?:[^.()\\s]+\\.)*(?P<logger>[^.()\\s]+)\\): ` [$__range])))",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -1020,7 +1008,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (unit) (count_over_time({instance=\"$instance\", source=\"journal\", level=~\"WARN|ERROR|FATAL\"} |= `$search` [$__range])))",
+          "expr": "topk(10, sum by (unit) (count_over_time({instance=\"$instance\", instance=~\".+\", source=\"journal\", level=~\"WARN|ERROR|FATAL\"} |= `$search` [$__range])))",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -1166,7 +1154,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{instance=\"$instance\", source=~\"$source\", level=~\"$level\"} |= `$search`",
+          "expr": "{instance=\"$instance\", instance=~\".+\", source=~\"$source\", level=~\"$level\"} |= `$search`",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"

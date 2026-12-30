@@ -137,9 +137,11 @@ A fleet grouped by other labels than `env` and `country`: change `GROUPS` at the
 
 ## Logs
 
-*midPoint / Logs* asks a second data source, Loki, picked through the variable **Logs**. The list
-of midPoints still comes from Prometheus, so the link from any other dashboard opens the logs of
-the midPoint you were looking at. It expects these labels on the records:
+*midPoint / Logs* asks a second data source, Loki, picked through the variable **Logs**. Its list
+of midPoints comes from Loki too: it offers those whose logs Loki holds, so the dashboard opens
+on a midPoint that has something to show and not on one that sends no logs. The link from any
+other dashboard still opens the logs of the midPoint you were looking at; for one that sends
+none it says that there are none. It expects these labels on the records:
 
 | Label | Meaning |
 |---|---|
@@ -190,6 +192,10 @@ How it reads:
 - **The tiles *Errors* and *Warnings* ignore the level filter** (they are a level each); they do
   follow the source and the text. *In the last hour* ignores every filter: it says whether logs
   arrive at all.
+- **The list of midPoints is read when the dashboard opens**, for the time range it opens with,
+  and not again when the range changes: on a range from before the logs Loki would offer nobody,
+  and the dashboard would lose the midPoint you chose. A midPoint whose first logs arrived since
+  then is on the list after a reload of the page.
 - **Text** is searched as it is typed, case and all; it is not a regular expression.
 - **Level** offers every level, whether the time range holds records of it or not: a link that
   asks for the errors then shows none where there are none, and not everything.
@@ -397,6 +403,7 @@ python3 -m unittest discover -s exporters     # the automation exporter, against
 | The row *What the automation did* in Grafana 13.4, with the exporter run from the chart next to Ascender 25.7.3 and real runs made there: a playbook that only reports, a workflow left waiting for its approval and then denied, and a playbook run while the exporter was stopped | Waiting: one approval and its age, one workflow running. After the denial: nothing waits, two runs of playbooks and one of a workflow, one failed, the same in the table and in the bar of that day. The run made while the exporter was stopped was counted when it came back; the same query without holding the last value lost it. The exporter's token (a system auditor's, scope read) was refused a change and a launch with 403. Looking found a table too short for eight templates (twice), a first reading refused because the network policy did not know the new pod yet (the next one now comes after 15 seconds, not a minute) and a pod that took 30 seconds to stop because it ignored SIGTERM. All fixed |
 | The 19 queries in LogQL (those of *Logs*, the counts from the log on *Home* and *Golden signals*, and the marks), sent to Loki 3.7 (`tools/check.py --loki`) holding the logs of two of those midPoints: the one in Kubernetes, collected from the pod log by Alloy 1.23 with the rules above, and the one on a plain server, collected there by Alloy 1.22 and pushed | None refused. For the one in Kubernetes one returns nothing, as it should: it sends no journal. For the one on the server one returns nothing at the moment it was asked: the bars of warnings and errors, when the last five minutes held none |
 | *Logs* in Grafana 13.4 with that data, for both midPoints | The tiles, the bars by level in the colours of the levels and by source, the table of classes (one class with 4032 warnings in a day on top), the table of units, and the records. With the level set to ERROR and a word typed into *Text*: one record left, a stack trace of 33 lines shown as that one record, the word marked in it. Looking found what the query check could not: bars on a scale show a single row as one block without its name, so the two lists are tables |
+| *Logs* opened in Grafana 13.4 without naming a midPoint, with three midPoints in Prometheus of which two send logs | It opens on the first of the two and offers those two. Before 0.8.1 the list came from Prometheus and it opened, empty, on the third. Opened by a link that names the one without logs: that one is chosen, every tile says 0 and the charts that there is no record. Moved to a minute without a record: the chosen midPoint stays. Opened on a time range from before the logs: nobody on offer, no record anywhere and no error (with the list read again at every change of the range, moving there emptied it, dropped the chosen midPoint and left every panel with an error of Loki) |
 | The logs on the other dashboards, in Grafana 13.4 with that data | *Golden signals* over a day: one red mark on every graph at the second midPoint logged its one ERROR, the record in the tooltip; the bars of warnings and errors next to the failed requests. *Server* over two days: the marks of the errors of PostgreSQL and the journal stand at the spikes of CPU and disk. *Home*: 1 and 28 in *Log errors* for the two midPoints with logs, nothing for the one without; a click on 28 opened *Logs* for that midPoint with ERROR and FATAL chosen and the same two days, and its tile said 28. *Logs gone silent*: 0. A click on the task *Cleanup* opened the 14 records that name it, a click on a resource with a space in its name the 7 that name that one. On *Logs* the three stretches in which the disk alert of the server was firing are drawn across the charts with its name |
 | The alert rules: `promtool check rules`, and unit tests of fourteen scenarios (`alerts/midpoint.rules.test.yml`) | 35 rules valid, tests pass; loaded by the Prometheus Operator from the chart's `PrometheusRule` |
 | The Helm chart | `helm lint`; installed by Argo CD next to kube-prometheus-stack 96.11: Grafana's sidecar loaded the dashboards into the folder, Prometheus loaded the rules. With `home.links` set, the rendered *Home* equals the generated one in everything but its links, and the other dashboards are untouched. With `automation.enabled`, the exporter read the API of Ascender in another namespace and Prometheus scraped it through the `ServiceMonitor` |
