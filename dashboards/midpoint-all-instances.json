@@ -134,8 +134,8 @@
         "allValue": ".*"
       },
       {
-        "name": "instance",
-        "label": "midPoint",
+        "name": "midpoints",
+        "label": "midPoints",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -144,7 +144,7 @@
         "definition": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
         "query": {
           "query": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
-          "refId": "variable-instance",
+          "refId": "variable-midpoints",
           "qryType": 1
         },
         "refresh": 2,
@@ -188,7 +188,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "count(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -250,7 +250,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 1) or vector(0)",
+          "expr": "count(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 1) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -313,7 +313,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 0) or vector(0)",
+          "expr": "count(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 0) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -380,7 +380,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_resource_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 0 unless on (job, instance, resource) midpoint_resource_maintenance{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 1) or vector(0)",
+          "expr": "count(midpoint_resource_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 0 unless on (job, instance, resource) midpoint_resource_maintenance{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 1) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -447,7 +447,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_task_last_run_result{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",result=~\"fatal_error|partial_error\"} == 1) or vector(0)",
+          "expr": "count(midpoint_task_last_run_result{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",result=~\"fatal_error|partial_error\"} == 1) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -514,7 +514,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_node_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 0 or midpoint_node_error{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 1) or vector(0)",
+          "expr": "count(midpoint_node_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 0 or midpoint_node_error{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 1) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -581,7 +581,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(midpoint_objects{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",type=\"users\"})",
+          "expr": "sum(midpoint_objects{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",type=\"users\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -644,7 +644,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -656,7 +656,7 @@
         },
         {
           "refId": "B",
-          "expr": "max by (instance, env, country, version) (midpoint_build_info{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance, env, country, version) (midpoint_build_info{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -668,7 +668,7 @@
         },
         {
           "refId": "C",
-          "expr": "max by (instance, env, country) (midpoint_process_uptime_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance, env, country) (midpoint_process_uptime_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -680,7 +680,7 @@
         },
         {
           "refId": "D",
-          "expr": "max by (instance, env, country) (rate(midpoint_tomcat_global_request_seconds_sum{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m]) > 0))",
+          "expr": "max by (instance, env, country) (rate(midpoint_tomcat_global_request_seconds_sum{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m]) > 0))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -692,7 +692,7 @@
         },
         {
           "refId": "E",
-          "expr": "max by (instance, env, country) (rate(midpoint_tomcat_global_error_total{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m]) > 0))",
+          "expr": "max by (instance, env, country) (rate(midpoint_tomcat_global_error_total{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m]) > 0))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -704,7 +704,7 @@
         },
         {
           "refId": "F",
-          "expr": "max by (instance, env, country) (label_replace(midpoint_tomcat_threads_busy_threads{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_tomcat_threads_config_max_threads{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Tomcat threads busy\", \"\", \"\") or label_replace(midpoint_tomcat_connections_current_connections{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_tomcat_connections_config_max_connections{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Tomcat connections\", \"\", \"\") or label_replace(midpoint_jvm_memory_used_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",area=\"heap\"} / (midpoint_jvm_memory_max_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",area=\"heap\"} > 0), \"pool\", \"JVM heap\", \"\", \"\") or label_replace(midpoint_process_cpu_usage{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}, \"pool\", \"CPU of the JVM\", \"\", \"\") or label_replace(midpoint_process_files_open_files{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_process_files_max_files{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Open files\", \"\", \"\") or label_replace(1 - midpoint_disk_free_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_disk_total_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Disk\", \"\", \"\"))",
+          "expr": "max by (instance, env, country) (label_replace(midpoint_tomcat_threads_busy_threads{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_tomcat_threads_config_max_threads{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Tomcat threads busy\", \"\", \"\") or label_replace(midpoint_tomcat_connections_current_connections{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_tomcat_connections_config_max_connections{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Tomcat connections\", \"\", \"\") or label_replace(midpoint_jvm_memory_used_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",area=\"heap\"} / (midpoint_jvm_memory_max_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",area=\"heap\"} > 0), \"pool\", \"JVM heap\", \"\", \"\") or label_replace(midpoint_process_cpu_usage{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}, \"pool\", \"CPU of the JVM\", \"\", \"\") or label_replace(midpoint_process_files_open_files{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_process_files_max_files{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Open files\", \"\", \"\") or label_replace(1 - midpoint_disk_free_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_disk_total_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Disk\", \"\", \"\"))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -716,7 +716,7 @@
         },
         {
           "refId": "G",
-          "expr": "count by (instance, env, country) (midpoint_node_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 0 or midpoint_node_error{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0",
+          "expr": "count by (instance, env, country) (midpoint_node_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 0 or midpoint_node_error{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -728,7 +728,7 @@
         },
         {
           "refId": "H",
-          "expr": "count by (instance, env, country) (midpoint_resource_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 0 unless on (job, instance, resource) midpoint_resource_maintenance{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0",
+          "expr": "count by (instance, env, country) (midpoint_resource_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 0 unless on (job, instance, resource) midpoint_resource_maintenance{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -740,7 +740,7 @@
         },
         {
           "refId": "I",
-          "expr": "count by (instance, env, country) (midpoint_task_last_run_result{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",result=~\"fatal_error|partial_error\"} == 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0",
+          "expr": "count by (instance, env, country) (midpoint_task_last_run_result{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",result=~\"fatal_error|partial_error\"} == 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -752,7 +752,7 @@
         },
         {
           "refId": "J",
-          "expr": "max by (instance, env, country) (midpoint_objects{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",type=\"users\"})",
+          "expr": "max by (instance, env, country) (midpoint_objects{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",type=\"users\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -764,7 +764,7 @@
         },
         {
           "refId": "K",
-          "expr": "count by (instance, env, country) (midpoint_exporter_collector_success{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 0) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0",
+          "expr": "count by (instance, env, country) (midpoint_exporter_collector_success{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 0) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1308,7 +1308,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1395,7 +1395,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (rate(midpoint_tomcat_global_request_seconds_sum{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m]) > 0))",
+          "expr": "max by (instance) (rate(midpoint_tomcat_global_request_seconds_sum{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m]) > 0))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1463,7 +1463,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (midpoint_probe_duration_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",probe=\"health\"})",
+          "expr": "max by (instance) (midpoint_probe_duration_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",probe=\"health\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1544,7 +1544,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (instance) (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (instance) (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m]))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1612,7 +1612,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (midpoint_tomcat_sessions_active_current_sessions{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance) (midpoint_tomcat_sessions_active_current_sessions{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1695,7 +1695,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(max by (instance) (rate(midpoint_tomcat_global_error_total{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m]) > 0))) or (sum by (instance) (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[5m])) * 0)",
+          "expr": "(max by (instance) (rate(midpoint_tomcat_global_error_total{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m]) / (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m]) > 0))) or (sum by (instance) (rate(midpoint_tomcat_global_request_seconds_count{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[5m])) * 0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1784,7 +1784,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count by (instance) (midpoint_task_last_run_result{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",result=~\"fatal_error|partial_error\"} == 1) or max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0",
+          "expr": "count by (instance) (midpoint_task_last_run_result{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",result=~\"fatal_error|partial_error\"} == 1) or max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1854,7 +1854,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count by (instance) (midpoint_resource_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 0 unless on (job, instance, resource) midpoint_resource_maintenance{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 1) or max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0",
+          "expr": "count by (instance) (midpoint_resource_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 0 unless on (job, instance, resource) midpoint_resource_maintenance{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 1) or max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1937,7 +1937,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (label_replace(midpoint_tomcat_threads_busy_threads{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_tomcat_threads_config_max_threads{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Tomcat threads busy\", \"\", \"\") or label_replace(midpoint_tomcat_connections_current_connections{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_tomcat_connections_config_max_connections{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Tomcat connections\", \"\", \"\") or label_replace(midpoint_jvm_memory_used_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",area=\"heap\"} / (midpoint_jvm_memory_max_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",area=\"heap\"} > 0), \"pool\", \"JVM heap\", \"\", \"\") or label_replace(midpoint_process_cpu_usage{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}, \"pool\", \"CPU of the JVM\", \"\", \"\") or label_replace(midpoint_process_files_open_files{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_process_files_max_files{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Open files\", \"\", \"\") or label_replace(1 - midpoint_disk_free_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_disk_total_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Disk\", \"\", \"\"))",
+          "expr": "max by (instance) (label_replace(midpoint_tomcat_threads_busy_threads{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_tomcat_threads_config_max_threads{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Tomcat threads busy\", \"\", \"\") or label_replace(midpoint_tomcat_connections_current_connections{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_tomcat_connections_config_max_connections{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Tomcat connections\", \"\", \"\") or label_replace(midpoint_jvm_memory_used_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",area=\"heap\"} / (midpoint_jvm_memory_max_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",area=\"heap\"} > 0), \"pool\", \"JVM heap\", \"\", \"\") or label_replace(midpoint_process_cpu_usage{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}, \"pool\", \"CPU of the JVM\", \"\", \"\") or label_replace(midpoint_process_files_open_files{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_process_files_max_files{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Open files\", \"\", \"\") or label_replace(1 - midpoint_disk_free_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_disk_total_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Disk\", \"\", \"\"))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2022,7 +2022,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (midpoint_jvm_memory_used_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",area=\"heap\"} / (midpoint_jvm_memory_max_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",area=\"heap\"} > 0))",
+          "expr": "max by (instance) (midpoint_jvm_memory_used_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",area=\"heap\"} / (midpoint_jvm_memory_max_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",area=\"heap\"} > 0))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2090,7 +2090,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (midpoint_process_cpu_usage{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance) (midpoint_process_cpu_usage{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2171,7 +2171,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (midpoint_objects{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",type=\"users\"})",
+          "expr": "max by (instance) (midpoint_objects{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",type=\"users\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2238,7 +2238,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (instance) (midpoint_shadows{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",kind=\"account\"})",
+          "expr": "sum by (instance) (midpoint_shadows{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",kind=\"account\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2306,7 +2306,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (midpoint_work_items_open{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance) (midpoint_work_items_open{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2389,7 +2389,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count by (instance) (midpoint_exporter_collector_success{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 0) or max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0",
+          "expr": "count by (instance) (midpoint_exporter_collector_success{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 0) or max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2459,7 +2459,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "time() - max by (instance) (midpoint_exporter_collector_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",collector=\"probe\"})",
+          "expr": "time() - max by (instance) (midpoint_exporter_collector_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",collector=\"probe\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"

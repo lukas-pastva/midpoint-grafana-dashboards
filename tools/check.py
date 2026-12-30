@@ -57,7 +57,7 @@ def problems_of(path, board):
         if not made.get("targets"):
             found.append(where + ": no query")
         for query in made.get("targets", []):
-            if (generate.SEL not in query["expr"] and generate.FLEET not in query["expr"]
+            if (not any(one in query["expr"] for one in (generate.SEL, generate.FLEET, generate.ONE_LOGS))
                     and not any(name in query["expr"] for name in NOT_A_MIDPOINT)):
                 found.append(where + ": a query does not select the chosen midPoint")
             if query["datasource"]["uid"] != {"prometheus": "${datasource}", "loki": "${logs}"}[query["datasource"]["type"]]:
@@ -73,15 +73,29 @@ def problems_of(path, board):
     names = [variable["name"] for variable in board["templating"]["list"]]
     if '"loki"' in json.dumps(board) and "logs" not in names:
         found.append("%s: asks Loki and has no variable for its data source" % path.name)
-    for wanted in ["datasource", "instance", "filters"] + [label for label, _ in generate.GROUPS]:
-        if wanted not in names:
-            found.append("%s: no variable %r" % (path.name, wanted))
+    # A dashboard is about one midPoint or about several, and the two kinds name their variable differently:
+    # the links between the dashboards carry the variables by name, and several midPoints handed to a
+    # dashboard about one leave it empty. The same for the free filters of the metrics and of the logs.
+    several = generate.MANY in names
+    asks_logs_only = path.name == "midpoint-logs.json"
+    wanted = ["datasource", generate.MANY if several else "instance",
+              generate.LOG_FILTERS if asks_logs_only else "filters"] + [label for label, _ in generate.GROUPS]
+    for name in wanted:
+        if name not in names:
+            found.append("%s: no variable %r" % (path.name, name))
+    for name in ["instance", generate.MANY, "filters", generate.LOG_FILTERS]:
+        if name in names and name not in wanted:
+            found.append("%s: variable %r belongs to the other kind of dashboard" % (path.name, name))
+    for variable in board["templating"]["list"]:
+        if variable["name"] == "instance" and (variable["multi"] or variable["includeAll"]):
+            found.append("%s: 'instance' takes several midPoints; that is what %r is for" % (path.name, generate.MANY))
     return found
 
 
 def resolve(expr, instance):
     """What Grafana would send: the filters on "All", the chosen midPoint by name, a time range of a week."""
-    for label in ["instance"] + [label for label, _ in generate.GROUPS]:
+    expr = expr.replace('instance=~"$%s"' % generate.MANY, 'instance=~".*"')
+    for label, _ in generate.GROUPS:
         expr = expr.replace('%s=~"$%s"' % (label, label), '%s=~".*"' % label)
     return expr.replace("$instance", instance).replace("$__range", "7d").replace("$__interval", "5m")
 
@@ -101,9 +115,11 @@ def ask(prometheus, expr):
 
 def resolve_logs(expr, instance):
     """What Grafana would send to Loki: every source and level, no text searched, a time range of a day."""
-    for label in ["instance"] + [label for label, _ in generate.GROUPS]:
+    expr = expr.replace('instance=~"$%s"' % generate.MANY, 'instance=~".*"')
+    for label, _ in generate.GROUPS:
         expr = expr.replace('%s=~"$%s"' % (label, label), '%s=~".*"' % label)
-    for name, value in [("$source", ".*"), ("$level", ".*"), ("$search", ""), ("$instance", instance),
+    for name, value in [("$source", ".*"), ("$level", ".*"), ("$search", ""),
+                        ("${instance:pipe}", instance), ("$instance", instance),
                         ("$__range", "1d"), ("$__auto", "5m")]:
         expr = expr.replace(name, value)
     return expr

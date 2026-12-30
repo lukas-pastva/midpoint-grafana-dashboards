@@ -19,7 +19,10 @@ others show where the log holds an error and lead to the records.
 | **midPoint / Logs** | What went wrong, when, and who complains most? The logs of one midPoint and of the server under it, from Loki: errors and warnings in the time range, records over time by level and by source, the classes of midPoint and the units of the server that log most warnings and errors, and the records themselves, filtered by source, level and text. |
 
 The first two are about all midPoints, the other seven about one. Every dashboard has the same
-filters and links to the others that keep the selection.
+filters and links to the others that keep the selection: the environment and the country
+everywhere, the chosen midPoint between the dashboards about one. From *Home* or *All instances*
+a dashboard about one midPoint opens on the first of its list, or, by a click on a row of their
+tables, on the midPoint of that row.
 
 ## The home page
 
@@ -109,7 +112,7 @@ firewall. The dashboards tell them apart by labels and by nothing else:
 
 | Label | Meaning | Filter |
 |---|---|---|
-| `instance` | the name of a midPoint | **midPoint**: one on the dashboards about a single instance, any number on *All instances* |
+| `instance` | the name of a midPoint | **midPoint**: one, on the dashboards about a single instance. **midPoints**: any number, on *Home* and *All instances* |
 | `env` | environment: `prod`, `test`, ... | **Environment**, several values or all |
 | `country` | where the midPoint runs or whom it serves | **Country**, several values or all |
 | any other | a customer, a team, a data centre, ... | **Filters**: pick a label and a value, and Grafana adds it to every query of the dashboard |
@@ -117,6 +120,13 @@ firewall. The dashboards tell them apart by labels and by nothing else:
 A midPoint without `env` or `country` is still shown while the filter says *All*. `job` is not
 used, so pulled and pushed midPoints sit side by side whatever their job is called. If one
 midPoint reaches Prometheus under two jobs, its numbers double: narrow it with **Filters**.
+
+In a link the one midPoint is `var-instance=`, the several are `var-midpoints=`. The two kinds of
+dashboard name their variable differently on purpose: the links between the dashboards carry
+every variable along by its name, and *All* handed to a dashboard about one midPoint leaves it
+empty. Until 0.8.3 both were `instance`, and that is what the links at the top of *Home* and
+*All instances* did. For the same reason **Filters** on *Logs* are a variable of their own
+(`log_filters`): a label of the metrics is not a label of the logs.
 
 The labels are set where the exporter is configured. With the
 [chart of midpoint-exporter](https://github.com/lukas-pastva/midpoint-exporter#several-midpoints):
@@ -196,6 +206,8 @@ How it reads:
   and not again when the range changes: on a range from before the logs Loki would offer nobody,
   and the dashboard would lose the midPoint you chose. A midPoint whose first logs arrived since
   then is on the list after a reload of the page.
+- **An address that says *All* for the midPoint** (a bookmark of a link from *Home* made before
+  0.8.3) shows the logs of every midPoint that sends some, until one is chosen in the top bar.
 - **Text** is searched as it is typed, case and all; it is not a regular expression.
 - **Level** offers every level, whether the time range holds records of it or not: a link that
   asks for the errors then shows none where there are none, and not everything.
@@ -398,7 +410,7 @@ python3 -m unittest discover -s exporters     # the automation exporter, against
 
 | Check | Result |
 |---|---|
-| Structure of the dashboards (`tools/check.py`) | 9 dashboards, 186 panels, 281 queries and 7 marks drawn across the graphs; the 8 dashboards for a Grafana without Loki ask no Loki, link to no logs and are, byte for byte, what they were before the logs were tied in. In both sets: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *Home* and *All instances*, the filtered ones; the two about Alertmanager's notifications and the thirteen about the automation aside) and the data source variable |
+| Structure of the dashboards (`tools/check.py`) | 9 dashboards, 186 panels, 281 queries and 7 marks drawn across the graphs; the 8 dashboards for a Grafana without Loki ask no Loki, link to no logs and are what they were before the logs were tied in, but for the name of the variable of the midPoints on *Home* and *All instances*. A dashboard about one midPoint and a dashboard about several do not share the name of that variable, nor *Logs* the free filters with the others. In both sets: unique ids, no panel outside the grid or over another, every query selects the chosen midPoint (or, on *Home* and *All instances*, the filtered ones; the two about Alertmanager's notifications and the thirteen about the automation aside) and the data source variable |
 | Every query, sent to Prometheus 3.17 (kube-prometheus-stack) holding three midPoints 4.11.2: the public demo, pushed by the exporter; one in Kubernetes, scraped; one on a plain server, scraped there with node_exporter by a Prometheus agent that forwards both | 269 sent for each of the three (those in LogQL go to Loki, below), none refused. For the demo three return nothing, as they should on that data (no open work item, no late task, no failed item), and so do the 33 of *Server*, which it has no metrics for; for the midPoint on the plain server all 33 of *Server* return data, the 11 of its *Backups* row included. Of the 57 of *Home* five return nothing while no alert fires and no approval waits: the two of *Firing now*, the two charts, which are empty at a single moment, and *Waiting since*. Where the automation exporter does not run, the thirteen about the automation return nothing |
 | The dashboards in Grafana 13.4, looked at panel by panel with that data | All seven render (*Server* for the midPoint on the plain server, the only one with such metrics). Looking found what the query check could not: state timelines that were grey because Grafana ignores value mappings when the colour comes from thresholds, a tile that showed two values because `X or vector(0)` returns both, tables wider than their panel, titles cut off in narrow tiles (again in the *Backups* row of *Server*, now two rows of four), tasks with a five-second interval shown as a minute late. All fixed. On *Server* it found names of file systems cut to "/opt/midpoi…" (Grafana sizes them by the bar) and a CD drive among the disks. |
 | The filters on *All instances*: environment narrowed to one value, the link from a row to the dashboards of that midPoint | The tiles, the table and the charts follow the filter; the link opens the chosen dashboard for that midPoint |
@@ -408,6 +420,7 @@ python3 -m unittest discover -s exporters     # the automation exporter, against
 | The 19 queries in LogQL (those of *Logs*, the counts from the log on *Home* and *Golden signals*, and the marks), sent to Loki 3.7 (`tools/check.py --loki`) holding the logs of two of those midPoints: the one in Kubernetes, collected from the pod log by Alloy 1.23 with the rules above, and the one on a plain server, collected there by Alloy 1.22 and pushed | None refused. For the one in Kubernetes one returns nothing, as it should: it sends no journal. For the one on the server one returns nothing at the moment it was asked: the bars of warnings and errors, when the last five minutes held none |
 | *Logs* in Grafana 13.4 with that data, for both midPoints | The tiles, the bars by level in the colours of the levels and by source, the table of classes (one class with 4032 warnings in a day on top), the table of units, and the records. With the level set to ERROR and a word typed into *Text*: one record left, a stack trace of 33 lines shown as that one record, the word marked in it. Looking found what the query check could not: bars on a scale show a single row as one block without its name, so the two lists are tables |
 | *Logs* opened in Grafana 13.4 without naming a midPoint, with three midPoints in Prometheus of which two send logs | It opens on the first of the two and offers those two. Before 0.8.1 the list came from Prometheus and it opened, empty, on the third. Opened by a link that names the one without logs: that one is chosen, every tile says 0 and the charts that there is no record. Moved to a minute without a record: the chosen midPoint stays. Opened on a time range from before the logs: nobody on offer, no record anywhere and no error (with the list read again at every change of the range, moving there emptied it, dropped the chosen midPoint and left every panel with an error of Loki) |
+| The links at the top of *Home* and *All instances* to the dashboards about one midPoint, in Grafana 13.4 with three midPoints of which two send logs | With *All* midPoints chosen, *Logs* opens on the first midPoint that sends logs, with its records; with two of three chosen on *All instances*, the links to *Home* keep the two. Before 0.8.3 the links handed *All* over: *Logs* then stayed empty, and the dashboards of metrics showed no data until their next refresh. The old address of *Logs* with *All* in it now shows the records of both midPoints. A free filter by a label of the metrics in the address of *Logs* is ignored, one by a label of the logs applies, and with it set no panel fails |
 | The links above the records of *Logs*, in Grafana 13.4 | With two sources and a text chosen, over two days: *warnings and errors* set *Level* to WARN, ERROR and FATAL and left the sources, the text, the time range and the place on the page as they were; *errors* left the errors and the FATAL records of PostgreSQL; *everything* brought back All. A text with brackets, `&` and `#` in it is still the same text after a click |
 | The logs on the other dashboards, in Grafana 13.4 with that data | *Golden signals* over a day: one red mark on every graph at the second midPoint logged its one ERROR, the record in the tooltip; the bars of warnings and errors next to the failed requests. *Server* over two days: the marks of the errors of PostgreSQL and the journal stand at the spikes of CPU and disk. *Home*: 1 and 28 in *Log errors* for the two midPoints with logs, nothing for the one without; a click on 28 opened *Logs* for that midPoint with ERROR and FATAL chosen and the same two days, and its tile said 28. *Logs gone silent*: 0. A click on the task *Cleanup* opened the 14 records that name it, a click on a resource with a space in its name the 7 that name that one. On *Logs* the three stretches in which the disk alert of the server was firing are drawn across the charts with its name |
 | The alert rules: `promtool check rules`, and unit tests of fourteen scenarios (`alerts/midpoint.rules.test.yml`) | 35 rules valid, tests pass; loaded by the Prometheus Operator from the chart's `PrometheusRule` |

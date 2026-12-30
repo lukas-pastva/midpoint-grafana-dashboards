@@ -134,8 +134,8 @@
         "allValue": ".*"
       },
       {
-        "name": "instance",
-        "label": "midPoint",
+        "name": "midpoints",
+        "label": "midPoints",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -144,7 +144,7 @@
         "definition": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
         "query": {
           "query": "label_values(midpoint_up{env=~\"$env\",country=~\"$country\"}, instance)",
-          "refId": "variable-instance",
+          "refId": "variable-midpoints",
           "qryType": 1
         },
         "refresh": 2,
@@ -188,7 +188,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(count(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0 + 2) or (count(max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) == 0) * 0 + 2) or (count(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0 + 1) or (count(max by (instance) (max_over_time(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[1d])) unless max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})) * 0 + 1) or vector(0)",
+          "expr": "(count(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0 + 2) or (count(max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) == 0) * 0 + 2) or (count(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0 + 1) or (count(max by (instance) (max_over_time(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[1d])) unless max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})) * 0 + 1) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -273,7 +273,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) or vector(0)",
+          "expr": "count(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -285,7 +285,7 @@
         },
         {
           "refId": "B",
-          "expr": "count(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) or vector(0)",
+          "expr": "count(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -398,7 +398,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) == 1) or vector(0)",
+          "expr": "count(max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) == 1) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -410,7 +410,7 @@
         },
         {
           "refId": "B",
-          "expr": "count(max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) == 0) or vector(0)",
+          "expr": "count(max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) == 0) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -422,7 +422,7 @@
         },
         {
           "refId": "C",
-          "expr": "count(max by (instance) (max_over_time(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[1d])) unless max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})) or vector(0)",
+          "expr": "count(max by (instance) (max_over_time(midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[1d])) unless max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -535,7 +535,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) unless count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} offset 1m))[$__range:1m])) or vector(0)",
+          "expr": "sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) unless count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} offset 1m))[$__range:1m])) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -599,7 +599,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "avg(clamp_max(sum_over_time((max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}))[$__range:1m]) / ((time() - time() % 60 - min_over_time((max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0 + time())[$__range:1m])) / 60 + 1), 1))",
+          "expr": "avg(clamp_max(sum_over_time((max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}))[$__range:1m]) / ((time() - time() % 60 - min_over_time((max by (instance) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0 + time())[$__range:1m])) / 60 + 1), 1))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -671,7 +671,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(max_over_time(timestamp(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})[$__range:1m])) * 1000",
+          "expr": "max(max_over_time(timestamp(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})[$__range:1m])) * 1000",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -734,7 +734,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance, alertname, what) (label_join(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}, \"what\", \" \", \"resource\", \"task\", \"node\", \"mountpoint\", \"collector\", \"part\") * 2 or label_join(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}, \"what\", \" \", \"resource\", \"task\", \"node\", \"mountpoint\", \"collector\", \"part\"))",
+          "expr": "max by (instance, alertname, what) (label_join(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}, \"what\", \" \", \"resource\", \"task\", \"node\", \"mountpoint\", \"collector\", \"part\") * 2 or label_join(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}, \"what\", \" \", \"resource\", \"task\", \"node\", \"mountpoint\", \"collector\", \"part\"))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -746,7 +746,7 @@
         },
         {
           "refId": "B",
-          "expr": "max by (instance, alertname, what) (label_join(ALERTS_FOR_STATE{alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} and ignoring (alertstate) ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}, \"what\", \" \", \"resource\", \"task\", \"node\", \"mountpoint\", \"collector\", \"part\")) * 1000",
+          "expr": "max by (instance, alertname, what) (label_join(ALERTS_FOR_STATE{alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} and ignoring (alertstate) ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}, \"what\", \" \", \"resource\", \"task\", \"node\", \"mountpoint\", \"collector\", \"part\")) * 1000",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -952,7 +952,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -964,7 +964,7 @@
         },
         {
           "refId": "B",
-          "expr": "(count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})) * on (instance) group_left (env, country) (max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0 + 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0",
+          "expr": "(count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})) * on (instance) group_left (env, country) (max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0 + 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -976,7 +976,7 @@
         },
         {
           "refId": "C",
-          "expr": "clamp_max(sum_over_time((max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}))[$__range:1m]) / ((time() - time() % 60 - min_over_time((max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0 + time())[$__range:1m])) / 60 + 1), 1)",
+          "expr": "clamp_max(sum_over_time((max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}))[$__range:1m]) / ((time() - time() % 60 - min_over_time((max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0 + time())[$__range:1m])) / 60 + 1), 1)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -988,7 +988,7 @@
         },
         {
           "refId": "D",
-          "expr": "(sum by (instance) (count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) unless count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} offset 1m))[$__range:1m]))) * on (instance) group_left (env, country) (max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0 + 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) * 0",
+          "expr": "(sum by (instance) (count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) unless count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} offset 1m))[$__range:1m]))) * on (instance) group_left (env, country) (max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0 + 1) or max by (instance, env, country) (midpoint_up{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1000,7 +1000,7 @@
         },
         {
           "refId": "E",
-          "expr": "sum by (instance, env, country) (resets(midpoint_process_uptime_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[$__range]))",
+          "expr": "sum by (instance, env, country) (resets(midpoint_process_uptime_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[$__range]))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1012,7 +1012,7 @@
         },
         {
           "refId": "F",
-          "expr": "sum by (instance, env, country) (count_over_time({env=~\"$env\",country=~\"$country\",instance=~\"$instance\", instance=~\".+\", level=~\"ERROR|FATAL\"}[$__range]))",
+          "expr": "sum by (instance, env, country) (count_over_time({env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\", instance=~\".+\", level=~\"ERROR|FATAL\"}[$__range]))",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"
@@ -1023,7 +1023,7 @@
         },
         {
           "refId": "G",
-          "expr": "max by (instance, env, country, version) (midpoint_build_info{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance, env, country, version) (midpoint_build_info{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1035,7 +1035,7 @@
         },
         {
           "refId": "H",
-          "expr": "max by (instance, env, country) (midpoint_process_uptime_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
+          "expr": "max by (instance, env, country) (midpoint_process_uptime_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1047,7 +1047,7 @@
         },
         {
           "refId": "I",
-          "expr": "max by (instance, env, country) (1 - node_filesystem_avail_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} / (node_filesystem_size_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} > 0)) or max by (instance, env, country) (1 - midpoint_disk_free_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_disk_total_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0))",
+          "expr": "max by (instance, env, country) (1 - node_filesystem_avail_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} / (node_filesystem_size_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} > 0)) or max by (instance, env, country) (1 - midpoint_disk_free_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_disk_total_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1059,7 +1059,7 @@
         },
         {
           "refId": "J",
-          "expr": "max by (instance, env, country) (time() - midpoint_backup_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"})",
+          "expr": "max by (instance, env, country) (time() - midpoint_backup_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1071,7 +1071,7 @@
         },
         {
           "refId": "K",
-          "expr": "max by (instance, env, country) (midpoint_backup_restore_test_success{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"})",
+          "expr": "max by (instance, env, country) (midpoint_backup_restore_test_success{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1616,7 +1616,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}))[$__range:1m])) * 60 or vector(0)",
+          "expr": "sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}))[$__range:1m])) * 60 or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1680,7 +1680,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}))[$__range:1m])) * 60 / (sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) unless count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} offset 1m))[$__range:1m])) > 0)",
+          "expr": "sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}))[$__range:1m])) * 60 / (sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) unless count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} offset 1m))[$__range:1m])) > 0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1744,7 +1744,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(count_over_time((ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} unless ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} offset 1m)[$__range:1m])) or vector(0)",
+          "expr": "sum(count_over_time((ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} unless ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} offset 1m)[$__range:1m])) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1756,7 +1756,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(count_over_time((ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} unless ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} offset 1m)[$__range:1m])) or vector(0)",
+          "expr": "sum(count_over_time((ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} unless ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} offset 1m)[$__range:1m])) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1870,7 +1870,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(resets(midpoint_process_uptime_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[$__range])) or vector(0)",
+          "expr": "sum(resets(midpoint_process_uptime_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[$__range])) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1934,7 +1934,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}) unless count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} offset 1m))[1d:1m] offset -1d))",
+          "expr": "sum(count_over_time((count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}) unless count by (instance) (ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} offset 1m))[1d:1m] offset -1d))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2021,7 +2021,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (alertname) (last_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[$__range]) * 2 or last_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[$__range]))",
+          "expr": "max by (alertname) (last_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[$__range]) * 2 or last_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[$__range]))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2033,7 +2033,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum by (alertname) (count_over_time((ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} unless ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} offset 1m)[$__range:1m]))",
+          "expr": "sum by (alertname) (count_over_time((ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} unless ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} offset 1m)[$__range:1m]))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2045,7 +2045,7 @@
         },
         {
           "refId": "C",
-          "expr": "sum by (alertname) (count_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[$__range:1m])) * 60",
+          "expr": "sum by (alertname) (count_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[$__range:1m])) * 60",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2057,7 +2057,7 @@
         },
         {
           "refId": "D",
-          "expr": "count by (alertname) (count by (alertname, instance) (last_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[$__range])))",
+          "expr": "count by (alertname) (count by (alertname, instance) (last_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[$__range])))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -2238,7 +2238,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "label_replace(max by (alertname, instance) (max_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[$__interval] offset -$__interval) * 2 or max_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}[$__interval] offset -$__interval)), \"alert\", \"$1\", \"alertname\", \"Midpoint(.*)\")",
+          "expr": "label_replace(max by (alertname, instance) (max_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[$__interval] offset -$__interval) * 2 or max_over_time(ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"warning\",env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}[$__interval] offset -$__interval)), \"alert\", \"$1\", \"alertname\", \"Midpoint(.*)\")",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3168,7 +3168,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(count by (instance) (midpoint_backup_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"}))",
+          "expr": "count(count by (instance) (midpoint_backup_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\"}))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3231,7 +3231,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(time() - midpoint_backup_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"})",
+          "expr": "max(time() - midpoint_backup_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3303,7 +3303,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(time() - (midpoint_backup_wal_archived_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"} > 0))",
+          "expr": "max(time() - (midpoint_backup_wal_archived_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\"} > 0))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3375,7 +3375,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_backup_restore_test_success{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"} == 0) or count(midpoint_backup_restore_test_success{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"}) * 0",
+          "expr": "count(midpoint_backup_restore_test_success{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\"} == 0) or count(midpoint_backup_restore_test_success{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\"}) * 0",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3442,7 +3442,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(midpoint_backup_restore_test_restore_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"})",
+          "expr": "max(midpoint_backup_restore_test_restore_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3506,7 +3506,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(midpoint_backup_restore_test_data_age_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"})",
+          "expr": "max(midpoint_backup_restore_test_data_age_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3587,7 +3587,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(8, 1 - node_filesystem_avail_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} / (node_filesystem_size_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} > 0))",
+          "expr": "topk(8, 1 - node_filesystem_avail_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} / (node_filesystem_size_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} > 0))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3666,7 +3666,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) (label_replace(midpoint_tomcat_threads_busy_threads{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_tomcat_threads_config_max_threads{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Tomcat threads busy\", \"\", \"\") or label_replace(midpoint_tomcat_connections_current_connections{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_tomcat_connections_config_max_connections{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Tomcat connections\", \"\", \"\") or label_replace(midpoint_jvm_memory_used_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",area=\"heap\"} / (midpoint_jvm_memory_max_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",area=\"heap\"} > 0), \"pool\", \"JVM heap\", \"\", \"\") or label_replace(midpoint_process_cpu_usage{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"}, \"pool\", \"CPU of the JVM\", \"\", \"\") or label_replace(midpoint_process_files_open_files{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_process_files_max_files{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Open files\", \"\", \"\") or label_replace(1 - midpoint_disk_free_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_disk_total_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0), \"pool\", \"Disk\", \"\", \"\"))",
+          "expr": "max by (instance) (label_replace(midpoint_tomcat_threads_busy_threads{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_tomcat_threads_config_max_threads{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Tomcat threads busy\", \"\", \"\") or label_replace(midpoint_tomcat_connections_current_connections{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_tomcat_connections_config_max_connections{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Tomcat connections\", \"\", \"\") or label_replace(midpoint_jvm_memory_used_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",area=\"heap\"} / (midpoint_jvm_memory_max_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",area=\"heap\"} > 0), \"pool\", \"JVM heap\", \"\", \"\") or label_replace(midpoint_process_cpu_usage{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"}, \"pool\", \"CPU of the JVM\", \"\", \"\") or label_replace(midpoint_process_files_open_files{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_process_files_max_files{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Open files\", \"\", \"\") or label_replace(1 - midpoint_disk_free_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} / (midpoint_disk_total_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} > 0), \"pool\", \"Disk\", \"\", \"\"))",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3758,7 +3758,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(time() - midpoint_exporter_collector_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",collector=\"probe\"})",
+          "expr": "max(time() - midpoint_exporter_collector_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\",collector=\"probe\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3830,7 +3830,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(midpoint_exporter_collector_success{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} == 0) or vector(0)",
+          "expr": "count(midpoint_exporter_collector_success{env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\"} == 0) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -3897,7 +3897,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(sum by (instance) (count_over_time({env=~\"$env\",country=~\"$country\",instance=~\"$instance\", instance=~\".+\"}[1d])) unless sum by (instance) (count_over_time({env=~\"$env\",country=~\"$country\",instance=~\"$instance\", instance=~\".+\"}[1h]))) or vector(0)",
+          "expr": "count(sum by (instance) (count_over_time({env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\", instance=~\".+\"}[1d])) unless sum by (instance) (count_over_time({env=~\"$env\",country=~\"$country\",instance=~\"$midpoints\", instance=~\".+\"}[1h]))) or vector(0)",
           "datasource": {
             "type": "loki",
             "uid": "${logs}"

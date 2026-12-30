@@ -36,14 +36,24 @@ GROUPS = [("env", "Environment"), ("country", "Country")]
 # One midPoint: what the dashboards about a single instance select. There is no `job` in it, so
 # that it does not matter how a midPoint delivers its metrics or what its scrape job is called.
 SEL = 'instance="$instance"'
-# Every midPoint the filters let through: what the dashboard of all instances selects.
-FLEET = ",".join(['%s=~"$%s"' % (label, label) for label, _ in GROUPS] + ['instance=~"$instance"'])
+# Every midPoint the filters let through: what the dashboards of all instances select. Their variable
+# is `midpoints` and not `instance`: the links between the dashboards carry every variable along by its
+# name, and "All" or two midPoints handed to a dashboard about one would leave that one empty.
+MANY = "midpoints"
+# The free filters by any label on the dashboard of logs; see Board.variables().
+LOG_FILTERS = "log_filters"
+FLEET = ",".join(['%s=~"$%s"' % (label, label) for label, _ in GROUPS] + ['instance=~"$%s"' % MANY])
 # The same for LogQL. Loki wants one matcher that an empty value cannot pass, and the logs of whatever else
 # shares the Loki carry no instance: both are what the last matcher is for.
 FLEET_LOGS = FLEET + ', instance=~".+"'
 # One midPoint on the dashboard of logs, where the list of midPoints comes from Loki and is empty while Loki
 # holds no logs: with nothing chosen Loki would refuse the selector, with the second matcher it finds nothing.
-ONE_LOGS = SEL + ', instance=~".+"'
+# A pattern and not an equality: an address that still says "All" or names two midPoints (a bookmark from
+# a dashboard of all instances) then shows the logs of all of them; the list of midPoints is read once, so
+# this dashboard would never correct such a value itself. The names go in as they are, joined by "|": a dot
+# in a name then stands for any character, which finds the same midPoint, while an escaped dot would not
+# survive the free filters, with which Grafana writes the selector anew in double quotes.
+ONE_LOGS = 'instance=~"${instance:pipe}", instance=~".+"'
 # A row of a table of midPoints: the instance and the labels it is grouped by.
 BY = ", ".join(["instance"] + [label for label, _ in GROUPS])
 
@@ -351,7 +361,7 @@ def text(content):
 class Board:
     """Places panels on Grafana's 24-column grid, left to right, row by row.
 
-    fleet: the dashboard is about all midPoints, so `instance` takes several values.
+    fleet: the dashboard is about all midPoints: its variable for them is `midpoints` and takes several values.
     source: the series whose labels fill the filters. Every midPoint has `midpoint_up`; a dashboard
     about something only some of them deliver names a series of that, so that the list of
     midPoints does not offer those it has nothing to show for.
@@ -422,7 +432,10 @@ class Board:
                 members = self.source.replace("}", "," + groups + "}")
             else:
                 members = "%s{%s}" % (self.source, groups)
-            made.append(query("instance", "midPoint", "label_values(%s, instance)" % members, self.fleet))
+            if self.fleet:
+                made.append(query(MANY, "midPoints", "label_values(%s, instance)" % members, True))
+            else:
+                made.append(query("instance", "midPoint", "label_values(%s, instance)" % members, False))
         if self.logs or LINKED:
             # Shown where the logs are the subject; elsewhere it only says which Loki the marks, the counts
             # and the links mean, and travels along in the links between the dashboards.
@@ -442,8 +455,10 @@ class Board:
             made.append({"name": "search", "label": "Text", "type": "textbox", "query": "", "hide": 0,
                          "options": [{"selected": True, "text": "", "value": ""}], "current": {"selected": True, "text": "", "value": ""}})
         # Any other label, without a variable of its own: Grafana adds the chosen matchers to every query.
-        made.append({"name": "filters", "label": "Filters", "type": "adhoc", "datasource": LOGS if self.logs else DS,
-                     "filters": [], "hide": 0})
+        # Under a name of its own on the logs: a filter by a label of the metrics, carried along by a link,
+        # is a label no record has, and would leave the dashboard of logs empty (and the other way round).
+        made.append({"name": LOG_FILTERS if self.logs else "filters", "label": "Filters", "type": "adhoc",
+                     "datasource": LOGS if self.logs else DS, "filters": [], "hide": 0})
         return made
 
     def marks(self):
@@ -1383,7 +1398,7 @@ def logs():
     # The level once more, next to the records: by the time one reads them the filter in the top bar is a
     # screen away, and INFO, of which there is most, is what one wants out of the way first. The links set
     # that same filter and keep everything else that is chosen, the time range included.
-    kept = ["datasource", "logs"] + [label for label, _ in GROUPS] + ["instance", "source", "search", "filters"]
+    kept = ["datasource", "logs"] + [label for label, _ in GROUPS] + ["instance", "source", "search", LOG_FILTERS]
 
     def showing(*levels):
         chosen = ["${%s:queryparam}" % name for name in kept] + ["var-level=" + level for level in levels or ["%24__all"]]
