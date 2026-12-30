@@ -28,6 +28,22 @@
         "iconColor": "rgba(0, 211, 255, 1)",
         "name": "Annotations & Alerts",
         "type": "dashboard"
+      },
+      {
+        "name": "Alerts",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "#fbb315",
+        "expr": "ALERTS{alertstate=\"firing\",alertname=~\"Midpoint.*\",severity=~\"critical|warning\",instance=\"$instance\"}",
+        "step": "1m",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{severity}}",
+        "tagKeys": "severity",
+        "useValueForTime": false
       }
     ]
   },
@@ -185,19 +201,49 @@
       {
         "name": "level",
         "label": "Level",
-        "type": "query",
-        "datasource": {
-          "type": "loki",
-          "uid": "${logs}"
-        },
-        "definition": "label_values({instance=\"$instance\"}, level)",
-        "query": "label_values({instance=\"$instance\"}, level)",
-        "refresh": 2,
-        "sort": 1,
+        "type": "custom",
+        "query": "FATAL,ERROR,WARN,INFO,DEBUG,TRACE",
         "multi": true,
         "includeAll": true,
+        "allValue": ".*",
         "hide": 0,
-        "options": [],
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "FATAL",
+            "value": "FATAL"
+          },
+          {
+            "selected": false,
+            "text": "ERROR",
+            "value": "ERROR"
+          },
+          {
+            "selected": false,
+            "text": "WARN",
+            "value": "WARN"
+          },
+          {
+            "selected": false,
+            "text": "INFO",
+            "value": "INFO"
+          },
+          {
+            "selected": false,
+            "text": "DEBUG",
+            "value": "DEBUG"
+          },
+          {
+            "selected": false,
+            "text": "TRACE",
+            "value": "TRACE"
+          }
+        ],
         "current": {
           "selected": true,
           "text": [
@@ -206,8 +252,7 @@
           "value": [
             "$__all"
           ]
-        },
-        "allValue": ".*"
+        }
       },
       {
         "name": "search",

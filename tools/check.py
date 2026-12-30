@@ -4,14 +4,18 @@
     python3 tools/check.py
         structure only: valid JSON, unique ids, panels inside the grid and not overlapping,
         every panel has a query, every query selects the chosen midPoint (or, on the dashboard
-        of all instances, the midPoints the filters let through)
+        of all instances, the midPoints the filters let through); and that the set for a
+        Grafana without Loki asks no Loki and links to no dashboard of logs
 
     python3 tools/check.py --prometheus http://localhost:9090 [--instance HOST]
         also sends every query to a Prometheus that holds metrics of midpoint-exporter and
         reports the queries Prometheus refuses and those that return nothing
 
     python3 tools/check.py --loki http://localhost:3100 --instance HOST
-        the same for the queries of the dashboard of logs, sent to a Loki that holds logs of that midPoint
+        the same for the queries in LogQL (the dashboard of logs, and what the other dashboards
+        ask about the logs), sent to a Loki that holds logs of that midPoint
+
+Queries are those of the panels and those of the marks drawn across the graphs (annotations).
 
 Exit code 1 when a structural check fails or a query is refused. A query that returns
 nothing is reported but is not a failure: an instance without open work items has no oldest one.
@@ -58,7 +62,17 @@ def problems_of(path, board):
                 found.append(where + ": a query does not select the chosen midPoint")
             if query["datasource"]["uid"] != {"prometheus": "${datasource}", "loki": "${logs}"}[query["datasource"]["type"]]:
                 found.append(where + ": a query does not use the data source variable")
+    for mark in board["annotations"]["list"]:
+        if "expr" not in mark:
+            continue
+        where = "%s: mark %r" % (path.name, mark["name"])
+        if generate.SEL not in mark["expr"]:
+            found.append(where + ": does not select the chosen midPoint")
+        if mark["datasource"]["uid"] != {"prometheus": "${datasource}", "loki": "${logs}"}[mark["datasource"]["type"]]:
+            found.append(where + ": does not use the data source variable")
     names = [variable["name"] for variable in board["templating"]["list"]]
+    if '"loki"' in json.dumps(board) and "logs" not in names:
+        found.append("%s: asks Loki and has no variable for its data source" % path.name)
     for wanted in ["datasource", "instance", "filters"] + [label for label, _ in generate.GROUPS]:
         if wanted not in names:
             found.append("%s: no variable %r" % (path.name, wanted))
@@ -87,6 +101,8 @@ def ask(prometheus, expr):
 
 def resolve_logs(expr, instance):
     """What Grafana would send to Loki: every source and level, no text searched, a time range of a day."""
+    for label in ["instance"] + [label for label, _ in generate.GROUPS]:
+        expr = expr.replace('%s=~"$%s"' % (label, label), '%s=~".*"' % label)
     for name, value in [("$source", ".*"), ("$level", ".*"), ("$search", ""), ("$instance", instance),
                         ("$__range", "1d"), ("$__auto", "5m")]:
         expr = expr.replace(name, value)
@@ -108,9 +124,18 @@ def ask_logs(loki, expr, records):
 
 
 def of(boards, kind):
-    """Every query for one kind of data source: (board, panel, query)."""
-    return [(board, made, query) for board in boards.values() for made in board["panels"]
-            for query in made.get("targets", []) if query["datasource"]["type"] == kind]
+    """Every query for one kind of data source: (board, panel, query). A mark counts as a panel of records."""
+    asked = [(board, made, query) for board in boards.values() for made in board["panels"]
+             for query in made.get("targets", []) if query["datasource"]["type"] == kind]
+    for board in boards.values():
+        for mark in board["annotations"]["list"]:
+            if "expr" in mark and mark["datasource"]["type"] == kind:
+                asked.append((board, {"title": "mark: " + mark["name"], "type": "logs"}, {"expr": mark["expr"], "refId": "-"}))
+    return asked
+
+
+def load(folder):
+    return {path: json.loads(path.read_text(encoding="utf-8")) for path in sorted(folder.glob("*.json"))}
 
 
 def main():
@@ -120,10 +145,15 @@ def main():
     parser.add_argument("--instance", help="the midPoint to send the queries for; default: the first one that has midpoint_up")
     arguments = parser.parse_args()
 
-    boards = {}
-    for path in sorted((ROOT / "dashboards").glob("*.json")):
-        boards[path] = json.loads(path.read_text(encoding="utf-8"))
+    boards = load(ROOT / "dashboards")
+    without = load(ROOT / "dashboards" / generate.WITHOUT_LOGS)
     failed = []
+    for path, board in without.items():
+        failed += problems_of(path, board)
+        if "loki" in path.read_text(encoding="utf-8") or "midpoint-logs" in path.read_text(encoding="utf-8"):
+            failed.append("%s/%s: asks Loki or links to the logs" % (generate.WITHOUT_LOGS, path.name))
+    if sorted(path.name for path in without) != sorted(path.name for path in boards if path.name != "midpoint-logs.json"):
+        failed.append("the set without the logs is not the other dashboards")
     uids = [board["uid"] for board in boards.values()]
     if len(set(uids)) != len(uids):
         failed.append("two dashboards share a uid")
@@ -133,7 +163,9 @@ def main():
             failed.append("%s: the file name is not the uid" % path.name)
     panels = sum(1 for board in boards.values() for made in board["panels"] if made["type"] not in ("row", "text"))
     queries = sum(len(made.get("targets", [])) for board in boards.values() for made in board["panels"])
-    print("%d dashboards, %d panels, %d queries; structure: %s" % (len(boards), panels, queries, "FAILED" if failed else "ok"))
+    marks = sum(1 for board in boards.values() for mark in board["annotations"]["list"] if "expr" in mark)
+    print("%d dashboards, %d panels, %d queries, %d marks; without the logs %d dashboards; structure: %s"
+          % (len(boards), panels, queries, marks, len(without), "FAILED" if failed else "ok"))
 
     if arguments.prometheus:
         instance = arguments.instance

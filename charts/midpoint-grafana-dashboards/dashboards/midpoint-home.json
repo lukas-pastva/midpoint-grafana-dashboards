@@ -60,6 +60,18 @@
         "current": {}
       },
       {
+        "name": "logs",
+        "label": "Logs",
+        "type": "datasource",
+        "query": "loki",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "options": [],
+        "current": {}
+      },
+      {
         "name": "env",
         "label": "Environment",
         "type": "query",
@@ -897,6 +909,10 @@
                   {
                     "title": "Tasks",
                     "url": "/d/midpoint-tasks?var-instance=${__value.raw}&var-datasource=${datasource}"
+                  },
+                  {
+                    "title": "Logs: warnings and errors",
+                    "url": "/d/midpoint-logs?var-instance=${__value.raw}&var-datasource=${datasource}&var-logs=${logs}&var-level=WARN&var-level=ERROR&var-level=FATAL"
                   }
                 ]
               }
@@ -930,8 +946,8 @@
       "type": "table",
       "title": "midPoints",
       "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -996,6 +1012,17 @@
         },
         {
           "refId": "F",
+          "expr": "sum by (instance, env, country) (count_over_time({env=~\"$env\",country=~\"$country\",instance=~\"$instance\", instance=~\".+\", level=~\"ERROR|FATAL\"}[$__range]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "queryType": "instant"
+        },
+        {
+          "refId": "G",
           "expr": "max by (instance, env, country, version) (midpoint_build_info{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
           "datasource": {
             "type": "prometheus",
@@ -1007,7 +1034,7 @@
           "format": "table"
         },
         {
-          "refId": "G",
+          "refId": "H",
           "expr": "max by (instance, env, country) (midpoint_process_uptime_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"})",
           "datasource": {
             "type": "prometheus",
@@ -1019,7 +1046,7 @@
           "format": "table"
         },
         {
-          "refId": "H",
+          "refId": "I",
           "expr": "max by (instance, env, country) (1 - node_filesystem_avail_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} / (node_filesystem_size_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\",fstype!~\"tmpfs|ramfs|devtmpfs|overlay|squashfs|vfat|iso9660\"} > 0)) or max by (instance, env, country) (1 - midpoint_disk_free_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} / (midpoint_disk_total_bytes{env=~\"$env\",country=~\"$country\",instance=~\"$instance\"} > 0))",
           "datasource": {
             "type": "prometheus",
@@ -1031,7 +1058,7 @@
           "format": "table"
         },
         {
-          "refId": "I",
+          "refId": "J",
           "expr": "max by (instance, env, country) (time() - midpoint_backup_last_success_timestamp_seconds{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"})",
           "datasource": {
             "type": "prometheus",
@@ -1043,7 +1070,7 @@
           "format": "table"
         },
         {
-          "refId": "J",
+          "refId": "K",
           "expr": "max by (instance, env, country) (midpoint_backup_restore_test_success{env=~\"$env\",country=~\"$country\",instance=~\"$instance\",job=\"midpoint-host\"})",
           "datasource": {
             "type": "prometheus",
@@ -1065,7 +1092,7 @@
           "options": {
             "excludeByName": {
               "Time": true,
-              "Value #F": true
+              "Value #G": true
             },
             "renameByName": {
               "instance": "midPoint",
@@ -1074,11 +1101,12 @@
               "Value #C": "Availability",
               "Value #D": "Incidents",
               "Value #E": "Restarts",
+              "Value #F": "Log errors",
               "version": "Version",
-              "Value #G": "Up for",
-              "Value #H": "Fullest disk",
-              "Value #I": "Newest backup",
-              "Value #J": "Restore test"
+              "Value #H": "Up for",
+              "Value #I": "Fullest disk",
+              "Value #J": "Newest backup",
+              "Value #K": "Restore test"
             },
             "indexByName": {
               "instance": 0,
@@ -1089,11 +1117,12 @@
               "Value #C": 5,
               "Value #D": 6,
               "Value #E": 7,
-              "version": 8,
-              "Value #G": 9,
+              "Value #F": 8,
+              "version": 9,
               "Value #H": 10,
               "Value #I": 11,
-              "Value #J": 12
+              "Value #J": 12,
+              "Value #K": 13
             }
           }
         }
@@ -1293,6 +1322,53 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "Log errors"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "#f18a59",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 70
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "These records",
+                    "url": "/d/midpoint-logs?var-instance=${__data.fields.midPoint}&var-datasource=${datasource}&var-logs=${logs}&var-level=ERROR&var-level=FATAL&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "Version"
             },
             "properties": [
@@ -1484,6 +1560,10 @@
                   {
                     "title": "Exporter",
                     "url": "/d/midpoint-exporter?var-instance=${__value.raw}&var-datasource=${datasource}"
+                  },
+                  {
+                    "title": "Logs",
+                    "url": "/d/midpoint-logs?var-instance=${__value.raw}&var-datasource=${datasource}&var-logs=${logs}"
                   }
                 ]
               }
@@ -1504,7 +1584,7 @@
           }
         ]
       },
-      "description": "One row per midPoint, those with alerts first. Alerts: warning and critical alerts firing now. Availability, incidents and restarts are counted over the time range. Fullest disk: on a server of its own the fullest file system, otherwise the disk under the home of midPoint. Newest backup and restore test: only where the server reports its backups. Click the name of a midPoint for its own dashboards.",
+      "description": "One row per midPoint, those with alerts first. Alerts: warning and critical alerts firing now. Availability, incidents and restarts are counted over the time range. Log errors: records at the levels ERROR and FATAL in the logs of the midPoint and of its server, in the time range; empty where there was none or where no logs arrive. Click the number for the records. Fullest disk: on a server of its own the fullest file system, otherwise the disk under the home of midPoint. Newest backup and restore test: only where the server reports its backups. Click the name of a midPoint for its own dashboards.",
       "gridPos": {
         "h": 6,
         "w": 24,
@@ -3734,7 +3814,7 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
+        "w": 5,
         "x": 0,
         "y": 65
       },
@@ -3801,11 +3881,78 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 6,
+        "w": 5,
+        "x": 5,
         "y": 65
       },
       "id": 38
+    },
+    {
+      "type": "stat",
+      "title": "Logs gone silent",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(sum by (instance) (count_over_time({env=~\"$env\",country=~\"$country\",instance=~\"$instance\", instance=~\".+\"}[1d])) unless sum by (instance) (count_over_time({env=~\"$env\",country=~\"$country\",instance=~\"$instance\", instance=~\".+\"}[1h]))) or vector(0)",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "description": "midPoints whose logs arrived within the last day and not within the last hour: their collector stopped, or cannot get through. A midPoint that never sent logs is not counted.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "–",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0aac23",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 10,
+        "y": 65
+      },
+      "id": 39
     },
     {
       "type": "stat",
@@ -3865,11 +4012,11 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 12,
+        "w": 5,
+        "x": 14,
         "y": 65
       },
-      "id": 39
+      "id": 40
     },
     {
       "type": "stat",
@@ -3933,11 +4080,11 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 18,
+        "w": 5,
+        "x": 19,
         "y": 65
       },
-      "id": 40
+      "id": 41
     }
   ]
 }

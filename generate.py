@@ -23,6 +23,10 @@ COPIES = [(ROOT / "alerts" / "midpoint.rules.yml", CHART / "rules" / "midpoint.r
 DS = {"type": "prometheus", "uid": "${datasource}"}
 # The logs come from Loki; only the dashboard of logs asks it.
 LOGS = {"type": "loki", "uid": "${logs}"}
+# Whether the dashboards of metrics know about the logs: marks on their graphs where the log holds an error,
+# counts from the log next to the metrics, links into the dashboard of logs. Everything is generated twice,
+# with and without: in a Grafana without Loki each of these would be a failed query or a dead link.
+LINKED = True
 
 # Labels the midPoints are grouped by, besides `instance`: (label, title of its filter). Every
 # dashboard gets a filter for each of them. The chart of midpoint-exporter sets them from its
@@ -34,6 +38,9 @@ GROUPS = [("env", "Environment"), ("country", "Country")]
 SEL = 'instance="$instance"'
 # Every midPoint the filters let through: what the dashboard of all instances selects.
 FLEET = ",".join(['%s=~"$%s"' % (label, label) for label, _ in GROUPS] + ['instance=~"$instance"'])
+# The same for LogQL. Loki wants one matcher that an empty value cannot pass, and the logs of whatever else
+# shares the Loki carry no instance: both are what the last matcher is for.
+FLEET_LOGS = FLEET + ', instance=~".+"'
 # A row of a table of midPoints: the instance and the labels it is grouped by.
 BY = ", ".join(["instance"] + [label for label, _ in GROUPS])
 
@@ -204,15 +211,16 @@ def table(title, columns, key, description="", sort=None, links=None, compact=Fa
 
     key: a label, or a list of labels and (label, header) pairs.
     columns: list of (header, expression, properties); properties is a dict with any of unit,
-    decimals, mappings, thresholds (colours the text of the cell), width, and label: show this
-    label of the result (a version, say) instead of its value.
+    decimals, mappings, thresholds (colours the text of the cell), width, label: show this
+    label of the result (a version, say) instead of its value, and logs: the expression is LogQL
+    and goes to Loki (its result needs the labels of `key` to land in the right rows).
     links: what a click on a cell of the first key column offers, a list of (title, url).
     compact: many columns: headers wrap, columns may get narrow, no filter icon in the headers.
     no_data: what the panel says when no query returns a row (and what an empty cell shows).
     """
     keys = [(item, item, None) if isinstance(item, str) else (tuple(item) + (None,))[:3]
             for item in ([key] if isinstance(key, str) else key)]
-    queries, overrides, hidden = [], [], {"Time": True}
+    queries, overrides, hidden, mixed = [], [], {"Time": True}, False
     rename = {label: header for label, header, _ in keys if label != header}
     order = {label: index for index, (label, _, _) in enumerate(keys)}
     for _, header, width in keys:
@@ -222,6 +230,9 @@ def table(title, columns, key, description="", sort=None, links=None, compact=Fa
         ref = chr(ord("A") + index)
         queries.append(target(expr, ref=ref, instant=True, table=True))
         field, properties = "Value #" + ref, dict(properties)
+        if properties.pop("logs", False):
+            asks_logs(queries[-1])
+            mixed = True
         if "label" in properties:
             hidden[field] = True
             field = properties.pop("label")
@@ -255,6 +266,8 @@ def table(title, columns, key, description="", sort=None, links=None, compact=Fa
                                          "thresholds": steps(base="text")},
                             "overrides": overrides},
             "options": {"showHeader": True, "cellHeight": "sm", "footer": {"show": False}}}
+    if mixed:
+        made["datasource"] = {"type": "datasource", "uid": "-- Mixed --"}
     if compact:
         made["fieldConfig"]["defaults"]["custom"].update({"filterable": False, "minWidth": 50, "wrapHeaderText": True})
     if no_data:
@@ -266,14 +279,45 @@ def table(title, columns, key, description="", sort=None, links=None, compact=Fa
     return made
 
 
+def asks_logs(query):
+    """The query goes to Loki and not to Prometheus: LogQL."""
+    instant = query.pop("instant")
+    query.pop("range")
+    query.update({"datasource": LOGS, "queryType": "instant" if instant else "range"})
+    return query
+
+
 def from_logs(made):
     """The panel asks Loki and not Prometheus: the same panel, queries in LogQL."""
     made["datasource"] = LOGS
     for query in made["targets"]:
-        instant = query.pop("instant")
-        query.pop("range")
-        query.update({"datasource": LOGS, "queryType": "instant" if instant else "range"})
+        asks_logs(query)
     return made
+
+
+def logs_url(instance, levels=(), source="", search="", time="${__url_time_range}"):
+    """A link into the dashboard of logs: which midPoint, and what of its logs.
+
+    instance, search: a name, or a variable of the link (${__value.raw} is the cell that was clicked).
+    time: the time range of the dashboard the link is on; "" opens the logs with their own.
+    """
+    url = "/d/midpoint-logs?var-instance=%s&var-datasource=${datasource}&var-logs=${logs}" % instance
+    url += "".join("&var-level=" + level for level in levels)
+    if source:
+        url += "&var-source=" + source
+    if search:
+        url += "&var-search=" + search
+    return url + ("&" + time if time else "")
+
+
+def named(what):
+    """What a click on the name of a task or a resource offers: the records of midPoint's log that hold the name.
+
+    midPoint writes both by name: Task(id:..., name:Cleanup, oid:...) and resource:oid(name).
+    """
+    if not LINKED:
+        return None
+    return [("Records in the log that name this %s" % what, logs_url("${instance}", source="midpoint", search="${__value.raw}"))]
 
 
 def records(title, expr, description=""):
@@ -361,20 +405,50 @@ class Board:
         else:
             members = "%s{%s}" % (self.source, groups)
         made.append(query("instance", "midPoint", "label_values(%s, instance)" % members, self.fleet))
+        if self.logs or LINKED:
+            # Shown where the logs are the subject; elsewhere it only says which Loki the marks, the counts
+            # and the links mean, and travels along in the links between the dashboards.
+            made.insert(1, {"name": "logs", "label": "Logs", "type": "datasource", "query": "loki",
+                            "refresh": 1, "hide": 0 if self.logs else 2, "multi": False, "includeAll": False,
+                            "options": [], "current": {}})
         if self.logs:
             # The midPoints come from Prometheus, as on every other dashboard, so that the links between the
-            # dashboards carry the chosen one along; what there is to filter by comes from Loki.
-            made.insert(1, {"name": "logs", "label": "Logs", "type": "datasource", "query": "loki",
-                            "refresh": 1, "hide": 0, "multi": False, "includeAll": False, "options": [], "current": {}})
-            for name, label in [("source", "Source"), ("level", "Level")]:
-                values = query(name, label, 'label_values({%s}, %s)' % (SEL, name), True)
-                values.update({"datasource": LOGS, "query": 'label_values({%s}, %s)' % (SEL, name)})
-                made.append(values)
+            # dashboards carry the chosen one along; the sources there are to filter by come from Loki.
+            values = query("source", "Source", 'label_values({%s}, source)' % SEL, True)
+            values.update({"datasource": LOGS, "query": 'label_values({%s}, source)' % SEL})
+            made.append(values)
+            # The levels are a fixed list and not what Loki holds in the time range: a link that asks for
+            # errors must show none where there are none, and not fall back to everything.
+            levels = [name for name, _ in LOG_LEVELS if name != "none"]
+            made.append({"name": "level", "label": "Level", "type": "custom", "query": ",".join(levels), "multi": True,
+                         "includeAll": True, "allValue": ".*", "hide": 0,
+                         "options": [{"selected": True, "text": "All", "value": "$__all"}]
+                                    + [{"selected": False, "text": name, "value": name} for name in levels],
+                         "current": {"selected": True, "text": ["All"], "value": ["$__all"]}})
             made.append({"name": "search", "label": "Text", "type": "textbox", "query": "", "hide": 0,
                          "options": [{"selected": True, "text": "", "value": ""}], "current": {"selected": True, "text": "", "value": ""}})
         # Any other label, without a variable of its own: Grafana adds the chosen matchers to every query.
         made.append({"name": "filters", "label": "Filters", "type": "adhoc", "datasource": LOGS if self.logs else DS,
                      "filters": [], "hide": 0})
+        return made
+
+    def marks(self):
+        """What is drawn across every graph of the dashboard, each with a switch in the top bar."""
+        made = [{"builtIn": 1, "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "enable": True,
+                 "hide": True, "iconColor": "rgba(0, 211, 255, 1)", "name": "Annotations & Alerts", "type": "dashboard"}]
+        if self.logs:
+            # On the logs: when an alert of this midPoint was firing. What did the log say then?
+            made.append({"name": "Alerts", "datasource": DS, "enable": True, "hide": False, "iconColor": WARNING,
+                         "expr": 'ALERTS{alertstate="firing",alertname=~"Midpoint.*",severity=~"critical|warning",%s}' % SEL,
+                         "step": "1m", "titleFormat": "{{alertname}}", "textFormat": "{{severity}}", "tagKeys": "severity",
+                         "useValueForTime": False})
+        elif LINKED and not self.fleet:
+            # On the metrics: where the log of this midPoint or of its server holds an error. The start of
+            # the record is enough to tell what it is; the dashboard of logs has all of it.
+            made.append({"name": "Errors in the log", "datasource": LOGS, "enable": True, "hide": False, "iconColor": CRITICAL,
+                         "expr": '{%s, level=~"ERROR|FATAL"} | line_format "{{ __line__ | trunc 600 }}"' % SEL,
+                         "maxLines": 100, "instant": False, "titleFormat": "{{level}} in the log of {{source}}",
+                         "tagKeys": "source,level"})
         return made
 
     def json(self):
@@ -384,9 +458,7 @@ class Board:
             "uid": self.uid, "title": self.title, "description": self.description, "tags": ["midpoint"],
             "timezone": "browser", "editable": True, "graphTooltip": 1, "refresh": "1m",
             "time": {"from": self.since, "to": "now"}, "schemaVersion": 39, "version": 1,
-            "annotations": {"list": [{"builtIn": 1, "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "enable": True,
-                                      "hide": True, "iconColor": "rgba(0, 211, 255, 1)", "name": "Annotations & Alerts",
-                                      "type": "dashboard"}]},
+            "annotations": {"list": self.marks()},
             "links": [{"type": "dashboards", "title": "Dashboards" if self.menu else "midPoint", "tags": ["midpoint"],
                        "asDropdown": self.menu, "includeVars": True, "keepTime": not self.menu, "targetBlank": False,
                        "icon": "external link"}],
@@ -525,10 +597,25 @@ def golden_signals():
             ("Nodes with problems", NODES_BAD, "Nodes of midPoint that are down or report an error state.", 5),
             ("Failing collectors", COLLECTORS_FAILING, "Parts of the exporter that could not read midPoint. Their panels are empty or stale.", 4)]:
         board.add(stat(title, expr, description=description, thresholds=COUNT_OF_PROBLEMS, colour="value"), width, 4)
+    wide = 8 if LINKED else 12
     board.add(timeseries("Failed requests", [("(%s) or (%s * 0)" % (ERROR_RATIO, REQUESTS), "share of requests")], unit="percentunit",
                          thresholds=steps(0.01, WARNING, 0.05, CRITICAL, base="transparent"), soft_max=0.1,
-                         description="Share of requests answered with status 400 and above."), 12, 7)
-    board.add(timeseries("Failed requests per second", [(ERRORS, "failed")], unit="reqps", soft_max=1), 12, 7)
+                         description="Share of requests answered with status 400 and above."), wide, 7)
+    board.add(timeseries("Failed requests per second", [(ERRORS, "failed")], unit="reqps", soft_max=1), wide, 7)
+    if LINKED:
+        loud = ("WARN", "ERROR", "FATAL")
+        said = 'sum by (level) (count_over_time({%s, level=~"%s"}[$__auto]))' % (SEL, "|".join(loud))
+        made = from_logs(timeseries("Warnings and errors in the log", [(said, "{{level}}")], bars=True, stack=True, decimals=0,
+                                    no_data="No warning or error in the log in this time range, or no logs of this midPoint.",
+                                    overrides=[{"matcher": {"id": "byName", "options": name},
+                                                "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": colour}}]}
+                                               for name, colour in LOG_LEVELS if name in loud],
+                                    description="What midPoint and the server under it wrote at the levels WARN, ERROR and FATAL, "
+                                                "a bar per step of time. A request can fail without a line in the log, and the "
+                                                "log can fill with errors while every request is answered: read both. "
+                                                "The link in the title opens these records."))
+        made["links"] = [{"title": "Open these records", "url": logs_url("${instance}", levels=loud)}]
+        board.add(made, wide, 7)
 
     board.row("Saturation")
     board.add(meters("How full", SATURATION, description="Each against its own limit: Tomcat's thread pool and connection limit, the maximum heap, the limit of open files, the disk midPoint lives on."), 8, 8)
@@ -569,7 +656,7 @@ def identity_governance():
         ("Without owner", accounts('situation=~"unlinked|unmatched|disputed"'), {"thresholds": steps(1, WARNING, base="text"), "width": 75}),
         ("Dead", "sum by (resource) (%s)" % m("midpoint_shadows_dead", 'kind="account"'), {"thresholds": steps(1, WARNING, base="text"), "width": 55}),
         ("Entitlements", "sum by (resource) (%s)" % m("midpoint_shadows", 'kind="entitlement"'), {"width": 100}),
-    ], key="resource", compact=True, description="Status is what midPoint saw when it last used or tested the resource. Without owner: accounts midPoint found on the resource and could not link to a user (unlinked, unmatched, disputed)."), 17, 8)
+    ], key="resource", compact=True, links=named("resource"), description="Status is what midPoint saw when it last used or tested the resource. Without owner: accounts midPoint found on the resource and could not link to a user (unlinked, unmatched, disputed)."), 17, 8)
     board.add(timeline("Availability of resources", [("max by (resource) (%s)" % m("midpoint_resource_up"), "{{resource}}")], UP_STATES,
                        description="Last known availability status over time."), 7, 8)
 
@@ -627,7 +714,7 @@ def tasks():
         ("Items ok", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="success"'), {"width": 70}),
         ("Items failed", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="failure"'), {"thresholds": steps(1, CRITICAL, base="text"), "width": 70}),
         ("Items skipped", "max by (task) (%s)" % m("midpoint_task_items", 'outcome="skip"'), {"width": 75}),
-    ], key="task", compact=True, description="Open root tasks. Late by: for a task that has an interval and is ready to run, how much longer than one interval ago its last run finished when the exporter last looked. Item counts are those of the current or last run."), 24, 10)
+    ], key="task", compact=True, links=named("task"), description="Open root tasks. Late by: for a task that has an interval and is ready to run, how much longer than one interval ago its last run finished when the exporter last looked. Item counts are those of the current or last run."), 24, 10)
 
     board.row("History")
     board.add(timeline("Result of the last run", [(TASK_RESULT, "{{task}}")], TASK_RESULTS,
@@ -924,7 +1011,8 @@ def home():
         no_data="Nothing is firing.", compact=True,
         links=[("Golden signals", "/d/midpoint-golden-signals?var-instance=${__value.raw}&var-datasource=${datasource}"),
                ("Server", "/d/midpoint-server?var-instance=${__value.raw}&var-datasource=${datasource}"),
-               ("Tasks", "/d/midpoint-tasks?var-instance=${__value.raw}&var-datasource=${datasource}")],
+               ("Tasks", "/d/midpoint-tasks?var-instance=${__value.raw}&var-datasource=${datasource}")]
+        + ([("Logs: warnings and errors", logs_url("${__value.raw}", levels=("WARN", "ERROR", "FATAL"), time=""))] if LINKED else []),
         description="Warning and critical alerts that are firing. About: the resource, task, node, file system, collector or part of "
                     "the backup the alert is about. Since: when the condition began to hold, which is earlier than the notification "
                     "by the waiting time of the alert. Click a midPoint for its dashboards.")
@@ -939,6 +1027,11 @@ def home():
         ("Availability", available(up_row), {"unit": "percentunit", "decimals": 2, "thresholds": slo, "width": 100}),
         ("Incidents", labelled("sum by (instance) (count_over_time(%s%s))" % (INCIDENT_STARTED, RANGE)), {"width": 85}),
         ("Restarts", row("resets(%s[$__range])" % m("midpoint_process_uptime_seconds"), "sum"), {"width": 80}),
+    ] + ([
+        ("Log errors", 'sum by (%s) (count_over_time({%s, level=~"ERROR|FATAL"}[$__range]))' % (BY, FLEET_LOGS),
+         {"logs": True, "decimals": 0, "thresholds": steps(1, SERIOUS, base="text"), "width": 70,
+          "links": [{"title": "These records", "url": logs_url("${__data.fields.midPoint}", levels=("ERROR", "FATAL"))}]}),
+    ] if LINKED else []) + [
         ("Version", "max by (%s, version) (%s)" % (BY, fleet(m("midpoint_build_info"))), {"label": "version", "width": 75}),
         ("Up for", row(m("midpoint_process_uptime_seconds")), {"unit": "dtdurations", "decimals": 0, "width": 90}),
         ("Fullest disk", "%s or %s" % (row(HOST_USED), row(DISK)),
@@ -948,9 +1041,13 @@ def home():
         ("Restore test", row(m("midpoint_backup_restore_test_success", HOST)),
          {"mappings": mapping({1: ("passed", "text"), 0: ("FAILED", CRITICAL)}), "width": 80}),
     ], key=[("instance", "midPoint")] + [(label, label, 75) for label, _ in GROUPS], sort=("Alerts", True), compact=True,
-        links=[(name, "/d/%s?var-instance=${__value.raw}&var-datasource=${datasource}" % uid) for name, uid in dashboards],
+        links=[(name, "/d/%s?var-instance=${__value.raw}&var-datasource=${datasource}" % uid) for name, uid in dashboards]
+        + ([("Logs", logs_url("${__value.raw}", time=""))] if LINKED else []),
         description="One row per midPoint, those with alerts first. Alerts: warning and critical alerts firing now. Availability, "
-                    "incidents and restarts are counted over the time range. Fullest disk: on a server of its own the fullest file "
+                    "incidents and restarts are counted over the time range. " + (
+                        "Log errors: records at the levels ERROR and FATAL in the logs of the midPoint and of its server, "
+                        "in the time range; empty where there was none or where no logs arrive. Click the number for the records. "
+                        if LINKED else "") + "Fullest disk: on a server of its own the fullest file "
                     "system, otherwise the disk under the home of midPoint. Newest backup and restore test: only where the server "
                     "reports its backups. Click the name of a midPoint for its own dashboards."), 24, 6)
 
@@ -1070,19 +1167,27 @@ def home():
                                  "open files, disk. Which one it is shows on Golden signals of that midPoint."), 12, 7)
 
     board.row("Does the monitoring work")
+    wide = 5 if LINKED else 6
     board.add(stat("Stalest data", "max(time() - %s)" % fleet(m("midpoint_exporter_collector_last_success_timestamp_seconds", 'collector="probe"')),
                    unit="dtdurations", decimals=0, thresholds=steps(300, WARNING, 900, CRITICAL),
                    description="Time since an exporter last completed a round, for the midPoint where that is longest ago. Everything "
-                               "above is at least this old."), 6, 4)
+                               "above is at least this old."), wide, 4)
     board.add(stat("Failing collectors", how_many(fleet(COLLECTOR_FAILING)), thresholds=COUNT_OF_PROBLEMS,
-                   description="Parts of a midPoint an exporter could not read. Above zero, something on this page is missing or stale."), 6, 4)
+                   description="Parts of a midPoint an exporter could not read. Above zero, something on this page is missing or stale."), wide, 4)
+    if LINKED:
+        arrived = "sum by (instance) (count_over_time({%s}[%%s]))" % FLEET_LOGS
+        board.add(from_logs(stat("Logs gone silent", "count(%s unless %s) or vector(0)" % (arrived % "1d", arrived % "1h"),
+                                 thresholds=steps(1, WARNING), decimals=0,
+                                 description="midPoints whose logs arrived within the last day and not within the last hour: "
+                                             "their collector stopped, or cannot get through. A midPoint that never sent logs "
+                                             "is not counted.")), 4, 4)
     board.add(stat("Notifications sent", "sum(increase(alertmanager_notifications_total[$__range]))", decimals=0,
                    description="Notifications Alertmanager sent in the time range, about anything and not only about midPoint. "
-                               "No value: Alertmanager is not scraped into this Prometheus."), 6, 4)
+                               "No value: Alertmanager is not scraped into this Prometheus."), wide, 4)
     board.add(stat("Notifications failed", "sum(increase(alertmanager_notifications_failed_total[$__range]))", decimals=0,
                    thresholds=COUNT_OF_PROBLEMS,
                    description="Notifications Alertmanager could not deliver in the time range. An alert nobody receives is worse than "
-                               "no alert: this page says ALL CLEAR and the mailbox stays empty."), 6, 4)
+                               "no alert: this page says ALL CLEAR and the mailbox stays empty."), wide, 4)
     return board
 
 
@@ -1131,7 +1236,8 @@ def all_instances():
         ("Users", row(m("midpoint_objects", 'type="users"')), {"width": 70}),
         ("Exporter", count_row(COLLECTOR_FAILING), {"mappings": exporter_state, "width": 85}),
     ], key=[("instance", "midPoint")] + [(label, label, 75) for label, _ in GROUPS], sort=("Status", False), compact=True,
-        links=[(name, "/d/%s?var-instance=${__value.raw}&var-datasource=${datasource}&${__url_time_range}" % uid) for name, uid in dashboards],
+        links=[(name, "/d/%s?var-instance=${__value.raw}&var-datasource=${datasource}&${__url_time_range}" % uid) for name, uid in dashboards]
+        + ([("Logs", logs_url("${__value.raw}"))] if LINKED else []),
         description="One row per midPoint, the ones that are down first. Response time and failed requests are averages over %s; "
                     "fullest pool is the highest of threads, connections, heap, CPU, open files and disk. "
                     "Nodes down counts nodes that are down or in an error state, failed tasks those whose last run ended with an error. "
@@ -1269,28 +1375,36 @@ def logs():
 BOARDS = [home, all_instances, golden_signals, identity_governance, tasks, jvm, server, exporter, logs]
 
 
-def render():
-    files = {}
+WITHOUT_LOGS = "without-logs"
+
+
+def render(linked=True):
+    """linked: False gives the set for a Grafana without Loki: no dashboard of logs, and nothing that asks for them."""
+    global LINKED
+    LINKED, files = linked, {}
     for build in BOARDS:
+        if build is logs and not linked:
+            continue
         board = build()
         files[board.uid + ".json"] = json.dumps(board.json(), indent=2, ensure_ascii=False) + "\n"
+    LINKED = True
     return files
 
 
 def main():
-    files = render()
-    targets_ = [OUT, CHART / "dashboards"]
+    sets = {"": render(), WITHOUT_LOGS: render(linked=False)}
+    targets_ = [(top / sub, files) for top in (OUT, CHART / "dashboards") for sub, files in sets.items()]
     if "--check" in sys.argv:
-        stale = [str(folder / name) for folder in targets_ for name, content in files.items()
+        stale = [str(folder / name) for folder, files in targets_ for name, content in files.items()
                  if not (folder / name).exists() or (folder / name).read_text(encoding="utf-8") != content]
-        stale += [str(path) for folder in targets_ for path in folder.glob("*.json") if path.name not in files]
+        stale += [str(path) for folder, files in targets_ for path in folder.glob("*.json") if path.name not in files]
         stale += [str(copy) for source, copy in COPIES
                   if not copy.exists() or copy.read_text(encoding="utf-8") != source.read_text(encoding="utf-8")]
         if stale:
             sys.exit("out of date, run generate.py: " + ", ".join(stale))
-        print("up to date: %d dashboards" % len(files))
+        print("up to date: %d dashboards, and %d for a Grafana without Loki" % (len(sets[""]), len(sets[WITHOUT_LOGS])))
         return
-    for folder in targets_:
+    for folder, files in targets_:
         folder.mkdir(parents=True, exist_ok=True)
         for path in folder.glob("*.json"):
             path.unlink()
@@ -1299,8 +1413,10 @@ def main():
     for source, copy in COPIES:
         copy.parent.mkdir(exist_ok=True)
         shutil.copyfile(source, copy)
-    for name, content in files.items():
-        print("%-40s %3d panels" % (name, content.count('"gridPos"')))
+    for name, content in sets[""].items():
+        without = sets[WITHOUT_LOGS].get(name)
+        print("%-40s %3d panels%s" % (name, content.count('"gridPos"'),
+                                      "" if without is None else ", %d without the logs" % without.count('"gridPos"')))
 
 
 if __name__ == "__main__":

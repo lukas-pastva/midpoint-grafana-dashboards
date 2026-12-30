@@ -28,6 +28,8 @@ jobs:
         run: |
           helm lint charts/midpoint-grafana-dashboards
           helm template test charts/midpoint-grafana-dashboards > /dev/null
-          test "$(helm template test charts/midpoint-grafana-dashboards --set dashboards.logs=false | grep -c midpoint-logs.json)" = 0
+          test "$(helm template test charts/midpoint-grafana-dashboards --set dashboards.logs=false | grep -c -E 'loki|midpoint-logs')" = 0
+          test "$(helm template test charts/midpoint-grafana-dashboards | grep -c 'kind: ConfigMap')" = 9
+          test "$(helm template test charts/midpoint-grafana-dashboards --set dashboards.logs=false | grep -c 'kind: ConfigMap')" = 8
           helm template test charts/midpoint-grafana-dashboards --set automation.enabled=true \
             --set automation.url=http://ascender.example.svc --set automation.existingSecret=ascender-token > /dev/null

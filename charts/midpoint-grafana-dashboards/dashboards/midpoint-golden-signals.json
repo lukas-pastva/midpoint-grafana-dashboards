@@ -28,6 +28,21 @@
         "iconColor": "rgba(0, 211, 255, 1)",
         "name": "Annotations & Alerts",
         "type": "dashboard"
+      },
+      {
+        "name": "Errors in the log",
+        "datasource": {
+          "type": "loki",
+          "uid": "${logs}"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "#dc3c3d",
+        "expr": "{instance=\"$instance\", level=~\"ERROR|FATAL\"} | line_format \"{{ __line__ | trunc 600 }}\"",
+        "maxLines": 100,
+        "instant": false,
+        "titleFormat": "{{level}} in the log of {{source}}",
+        "tagKeys": "source,level"
       }
     ]
   },
@@ -54,6 +69,18 @@
         "query": "prometheus",
         "refresh": 1,
         "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "options": [],
+        "current": {}
+      },
+      {
+        "name": "logs",
+        "label": "Logs",
+        "type": "datasource",
+        "query": "loki",
+        "refresh": 1,
+        "hide": 2,
         "multi": false,
         "includeAll": false,
         "options": [],
@@ -1583,7 +1610,7 @@
       },
       "gridPos": {
         "h": 7,
-        "w": 12,
+        "w": 8,
         "x": 0,
         "y": 26
       },
@@ -1648,11 +1675,131 @@
       },
       "gridPos": {
         "h": 7,
-        "w": 12,
-        "x": 12,
+        "w": 8,
+        "x": 8,
         "y": 26
       },
       "id": 24
+    },
+    {
+      "type": "timeseries",
+      "title": "Warnings and errors in the log",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (level) (count_over_time({instance=\"$instance\", level=~\"WARN|ERROR|FATAL\"}[$__auto]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{level}}",
+          "queryType": "range"
+        }
+      ],
+      "description": "What midPoint and the server under it wrote at the levels WARN, ERROR and FATAL, a bar per step of time. A request can fail without a line in the log, and the log can fill with errors while every request is answered: read both. The link in the title opens these records.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "axisPlacement": "auto",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "barAlignment": 1,
+            "barWidthFactor": 0.9
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "decimals": 0,
+          "noValue": "No warning or error in the log in this time range, or no logs of this midPoint."
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "FATAL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#dc3c3d"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ERROR"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f18a59"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "WARN"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#fbb315"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "links": [
+        {
+          "title": "Open these records",
+          "url": "/d/midpoint-logs?var-instance=${instance}&var-datasource=${datasource}&var-logs=${logs}&var-level=WARN&var-level=ERROR&var-level=FATAL&${__url_time_range}"
+        }
+      ],
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 26
+      },
+      "id": 25
     },
     {
       "type": "row",
@@ -1665,7 +1812,7 @@
         "x": 0,
         "y": 33
       },
-      "id": 25
+      "id": 26
     },
     {
       "type": "bargauge",
@@ -1800,7 +1947,7 @@
         "x": 0,
         "y": 34
       },
-      "id": 26
+      "id": 27
     },
     {
       "type": "timeseries",
@@ -1941,7 +2088,7 @@
         "x": 8,
         "y": 34
       },
-      "id": 27
+      "id": 28
     },
     {
       "type": "timeseries",
@@ -2030,7 +2177,7 @@
         "x": 18,
         "y": 34
       },
-      "id": 28
+      "id": 29
     }
   ]
 }

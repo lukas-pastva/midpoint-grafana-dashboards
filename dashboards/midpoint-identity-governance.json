@@ -28,6 +28,21 @@
         "iconColor": "rgba(0, 211, 255, 1)",
         "name": "Annotations & Alerts",
         "type": "dashboard"
+      },
+      {
+        "name": "Errors in the log",
+        "datasource": {
+          "type": "loki",
+          "uid": "${logs}"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "#dc3c3d",
+        "expr": "{instance=\"$instance\", level=~\"ERROR|FATAL\"} | line_format \"{{ __line__ | trunc 600 }}\"",
+        "maxLines": 100,
+        "instant": false,
+        "titleFormat": "{{level}} in the log of {{source}}",
+        "tagKeys": "source,level"
       }
     ]
   },
@@ -54,6 +69,18 @@
         "query": "prometheus",
         "refresh": 1,
         "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "options": [],
+        "current": {}
+      },
+      {
+        "name": "logs",
+        "label": "Logs",
+        "type": "datasource",
+        "query": "loki",
+        "refresh": 1,
+        "hide": 2,
         "multi": false,
         "includeAll": false,
         "options": [],
@@ -932,6 +959,23 @@
               {
                 "id": "custom.width",
                 "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "resource"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Records in the log that name this resource",
+                    "url": "/d/midpoint-logs?var-instance=${instance}&var-datasource=${datasource}&var-logs=${logs}&var-source=midpoint&var-search=${__value.raw}&${__url_time_range}"
+                  }
+                ]
               }
             ]
           }

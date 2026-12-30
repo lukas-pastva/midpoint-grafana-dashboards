@@ -60,6 +60,18 @@
         "current": {}
       },
       {
+        "name": "logs",
+        "label": "Logs",
+        "type": "datasource",
+        "query": "loki",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "options": [],
+        "current": {}
+      },
+      {
         "name": "env",
         "label": "Environment",
         "type": "query",
@@ -1253,6 +1265,10 @@
                   {
                     "title": "Exporter",
                     "url": "/d/midpoint-exporter?var-instance=${__value.raw}&var-datasource=${datasource}&${__url_time_range}"
+                  },
+                  {
+                    "title": "Logs",
+                    "url": "/d/midpoint-logs?var-instance=${__value.raw}&var-datasource=${datasource}&var-logs=${logs}&${__url_time_range}"
                   }
                 ]
               }

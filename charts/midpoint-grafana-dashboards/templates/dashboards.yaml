@@ -1,7 +1,7 @@
 {{- if .Values.dashboards.enabled }}
-{{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
-{{- /* The dashboard of logs asks Loki; without one, leave it out. */}}
-{{- if or $.Values.dashboards.logs (ne (base $path) "midpoint-logs.json") }}
+{{- /* Two sets of the same dashboards: with the logs (the dashboard of logs, and on the others the marks,
+       counts and links that ask Loki) and, for a Grafana without Loki, without any of it. */}}
+{{- range $path, $_ := .Files.Glob (ternary "dashboards/*.json" "dashboards/without-logs/*.json" .Values.dashboards.logs) }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -37,6 +37,5 @@ data:
   {{ base $path }}: |-
     {{- $.Files.Get $path | nindent 4 }}
   {{- end }}
-{{- end }}
 {{- end }}
 {{- end }}
